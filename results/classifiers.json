@@ -1,0 +1,79 @@
+{
+  "half_val": {
+    "top1": 0.8847777777777778,
+    "top3": 0.985,
+    "per_category": {
+      "apple": 0.906,
+      "cat": 0.771,
+      "dog": 0.782,
+      "fish": 0.912,
+      "flower": 0.864,
+      "house": 0.958,
+      "butterfly": 0.912,
+      "car": 0.965,
+      "tree": 0.893
+    }
+  },
+  "judge_val": {
+    "top1": 0.9603333333333334,
+    "top3": 0.9952222222222222,
+    "per_category": {
+      "apple": 0.988,
+      "cat": 0.906,
+      "dog": 0.889,
+      "fish": 0.976,
+      "flower": 0.954,
+      "house": 0.988,
+      "butterfly": 0.973,
+      "car": 0.991,
+      "tree": 0.978
+    }
+  },
+  "half_test": {
+    "top1": 0.8884444444444445,
+    "top3": 0.9855555555555555,
+    "per_category": {
+      "apple": 0.931,
+      "cat": 0.789,
+      "dog": 0.765,
+      "fish": 0.915,
+      "flower": 0.887,
+      "house": 0.966,
+      "butterfly": 0.895,
+      "car": 0.949,
+      "tree": 0.899
+    }
+  },
+  "judge_test": {
+    "top1": 0.9613333333333334,
+    "top3": 0.9956666666666667,
+    "per_category": {
+      "apple": 0.989,
+      "cat": 0.912,
+      "dog": 0.898,
+      "fish": 0.976,
+      "flower": 0.965,
+      "house": 0.986,
+      "butterfly": 0.966,
+      "car": 0.993,
+      "tree": 0.967
+    }
+  },
+  "unsure": {
+    "limit": 0.9,
+    "test_wrong_guesses_flagged": 0.901394422310757,
+    "test_right_guesses_flagged": 0.25587793896948474,
+    "airplanes_flagged": 0.895,
+    "airplanes_guessed_as": {
+      "apple": 3,
+      "cat": 51,
+      "dog": 518,
+      "fish": 168,
+      "flower": 15,
+      "house": 43,
+      "butterfly": 25,
+      "car": 164,
+      "tree": 13
+    }
+  }
+}

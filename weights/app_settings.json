@@ -1,0 +1,5 @@
+{
+  "lstm": "exp1_two_layers.pt",
+  "temperature": 0.35,
+  "unsure_below": 0.9
+}

@@ -1,0 +1,213 @@
+@font-face {
+  font-family: "Fredoka";
+  src: url("/static/fonts/Fredoka.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito";
+  src: url("/static/fonts/Nunito.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
+:root {
+  --cream: #fffbf2;
+  --butter: #f9d976;
+  --sky: #a9d5f2;
+  --coral: #f5a493;
+  --charcoal: #3d3a35;    /* text and the user's lines, same as INK in strokes.js */
+  --ai-pen: #e87979;      /* the AI's lines, same as MARKER in strokes.js */
+  --paper: #ffffff;
+  --bounce: cubic-bezier(.3, 1.7, .5, 1);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: clamp(20px, 2.6vw, 36px);
+  background: var(--cream);
+  color: var(--charcoal);
+  font: 500 16px/1.5 "Nunito", system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2, button { font-family: "Fredoka", "Nunito", sans-serif; }
+
+/* ------------------------------------------------------------------ layout */
+main {
+  display: grid;
+  grid-template-columns: minmax(210px, 250px) minmax(0, min(660px, 100dvh - 218px)) minmax(280px, 330px);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "header easel desk" "starters easel desk";
+  justify-content: center;
+  gap: 32px clamp(32px, 5vw, 76px);
+}
+header { grid-area: header; }
+.starters { grid-area: starters; }
+.easel { grid-area: easel; }
+.desk { grid-area: desk; }
+
+h1 { margin-top: 24px; font-size: clamp(34px, 3.3vw, 44px); font-weight: 600; line-height: 1.08; text-wrap: balance; }
+header p { margin-top: 12px; font-size: 18px; line-height: 1.4; }
+h2 { font-size: 19px; font-weight: 500; line-height: 1.3; }
+
+/* -------------------------------------------- buttons, soft like an eraser */
+button { border: 0; background: none; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible { outline: 3px solid var(--charcoal); outline-offset: 4px; }
+
+.eraser {
+  --colour: var(--coral);
+  --edge: #e08d7b;
+  min-height: 52px;
+  padding: 6px 20px 9px;
+  border-radius: 20px 22px 19px 23px;
+  background: var(--colour);
+  box-shadow: inset 0 -5px 0 var(--edge);
+  font-size: 17px;
+  font-weight: 500;
+  transition: transform .35s var(--bounce), background-color .25s, box-shadow .25s;
+}
+.eraser:hover:not(:disabled) { transform: translateY(-2px) rotate(-.6deg); }
+.eraser:active:not(:disabled) { transform: translateY(3px) scale(.97, .93); box-shadow: inset 0 -2px 0 var(--edge); }
+.eraser:disabled { --colour: #f6ece0; --edge: #eee1d2; color: #7b746a; }
+.eraser[aria-disabled="true"] { cursor: progress; }
+.main-action { --colour: var(--butter); --edge: #e9c457; flex: 1 1 220px; font-size: 20px; }
+.desk .eraser { --colour: var(--paper); --edge: #dcecf7; flex: 1; min-height: 46px; padding-inline: 8px; font-size: 16px; white-space: nowrap; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* ----------------------------------------------------- borrowed beginnings */
+.starters ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 0 -8px; list-style: none; }
+.starters button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 2px 6px;
+  border-radius: 46% 54% 48% 52% / 52% 46% 54% 48%;
+  font-size: 14px;
+  transition: background-color .3s, transform .4s var(--bounce);
+}
+.starters button:hover:not(:disabled) { background: var(--butter); transform: rotate(-2deg) scale(1.04); }
+.starters button:active:not(:disabled) { transform: scale(.95); }
+.starters .doodle { width: 52px; margin-inline: auto; }
+.doodle { display: block; aspect-ratio: 1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ------------------------------------------------------------------- paper */
+.easel { padding-top: 60px; }
+.paper { position: relative; }
+.mat {
+  position: absolute;
+  inset: -12px -13px -13px -12px;
+  border-radius: 38px 46px 36px 50px;
+  background: var(--butter);
+  rotate: -1.2deg;
+}
+.paper canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 26px 32px 24px 30px;
+  background: var(--paper);
+  cursor: crosshair;
+  touch-action: none;
+}
+.hint { position: absolute; inset: 0; display: grid; place-items: center; color: #7b746a; font: 400 22px "Fredoka", sans-serif; pointer-events: none; }
+.easel .tools { position: relative; margin-top: 30px; }
+.status { min-height: 24px; margin-top: 12px; font-weight: 600; }
+
+.hamster { position: absolute; left: 14%; bottom: calc(100% + 8px); width: 116px; overflow: visible; pointer-events: none; }
+.rabbit { position: absolute; left: clamp(-88px, -6.9vw, -50px); bottom: 14%; width: 92px; overflow: visible; translate: 100px 0; transition: translate .6s ease-in-out, rotate .6s ease-in-out; pointer-events: none; }
+.rabbit.out { translate: 0 0; rotate: -18deg; transition: translate 1.8s 1.3s cubic-bezier(.35, 0, .25, 1), rotate 1.4s 1.9s ease-in-out; }
+.rabbit-paws { position: absolute; left: -20px; bottom: 14%; width: 20px; overflow: visible; pointer-events: none; }
+.rabbit-paws g { transform-box: fill-box; transform-origin: 100% 50%; scale: 0; transition: scale .3s .45s ease-in; }
+.rabbit-paws.out g { scale: 1; transition: scale .5s .5s ease-out; }
+.rabbit-paws.out g + g { transition-delay: .8s; }
+
+/* -------------------------------------------------------------------- desk */
+.desk {
+  position: relative;
+  align-self: start;
+  margin-top: 60px;
+  padding: 24px 22px 24px;
+  border-radius: 48px 60px 52px 64px / 60px 50px 64px 48px;
+  background: var(--sky);
+}
+.chick { position: absolute; right: 44px; bottom: calc(100% - 9px); width: 62px; overflow: visible; pointer-events: none; }
+.pictures { display: grid; margin-top: 10px; }
+.picture {
+  width: 49%;
+  aspect-ratio: 1 / 1.13;
+  padding: 6px 10px 8px;
+  border-radius: 12px 15px 11px 16px;
+  background: var(--paper);
+  text-align: left;
+  transition: transform .5s var(--bounce);
+}
+.picture:nth-child(1) { rotate: -3deg; }
+.picture:nth-child(2) { rotate: 3deg; justify-self: end; margin-top: -52px; }
+.picture:nth-child(3) { rotate: -1.5deg; margin-top: -52px; }
+.picture:not(.blank) { position: relative; animation: land .7s var(--bounce) backwards; }
+.picture:nth-child(2) { animation-delay: .15s; }
+.picture:nth-child(3) { animation-delay: .3s; }
+@keyframes land { from { opacity: 0; transform: translateY(-26px) rotate(5deg); } }
+.picture:not(.blank):hover { transform: translateY(-4px); }
+.picture[aria-pressed="true"] { z-index: 1; transform: scale(1.05); }
+.picture .doodle { width: 78%; margin-inline: auto; }
+.name, .sure { display: block; line-height: 1.25; }
+.name { width: fit-content; margin-left: -6px; padding: 0 8px; border-radius: 9px 11px 8px 12px; font-size: 17px; font-weight: 500; transition: background-color .3s; }
+[aria-pressed="true"] .name { background: var(--butter); }
+[aria-pressed="true"] .name::after { content: " \2713"; }
+.sure { padding-left: 2px; font: 600 13px/1.3 "Nunito", sans-serif; color: #6b665d; }
+
+.blank { opacity: .45; }
+.busy { animation: breathe 1.6s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .85; } }
+.desk .tools { margin-top: 16px; }
+
+/* The same invisible pencil on the small pictures. */
+.picture .ai-lines polyline { stroke-dasharray: 1 1.1; animation: pencil .7s calc(.5s + var(--order) * .12s) ease-in-out backwards; }
+@keyframes pencil { from { stroke-dashoffset: 1.05; } }
+
+/* ------------------------------------------------------------------ footer */
+footer { max-width: 1180px; margin: 36px auto 0; font-size: 14px; color: #6b665d; }
+footer p { max-width: 95ch; margin-top: 6px; }
+.key { display: flex; gap: 20px; font-weight: 700; color: var(--charcoal); }
+.key span::before { content: ""; display: inline-block; width: 24px; height: 6px; margin-right: 8px; border-radius: 4px; background: var(--charcoal); vertical-align: middle; }
+.key .ai::before { background: var(--ai-pen); }
+
+/* ----------------------------------------------------------- small screens */
+@media (max-width: 1060px) {
+  main {
+    grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "header header" "easel desk" "starters starters";
+    gap: 20px 40px;
+  }
+  h1 { margin-top: 0; }
+  .main-action { flex-basis: 100%; }
+  .easel .tools .eraser:not(.main-action) { flex: 1; }
+  .easel { padding-left: 12px; }
+  .starters { margin-top: 12px; }
+  .starters ul { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "header" "easel" "desk" "starters"; }
+  .easel { padding-inline: 10px; }
+  .desk { padding-inline: 14px; }
+  .pictures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .picture { width: 100%; aspect-ratio: auto; min-height: 142px; padding-inline: 7px; }
+  .picture:nth-child(n) { margin-top: 0; }
+  .picture .doodle { width: 100%; }
+  .name { font-size: 15px; padding-inline: 6px; }
+  .sure { font-size: 12px; }
+  .starters ul { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}

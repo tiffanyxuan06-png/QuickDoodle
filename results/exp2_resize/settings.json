@@ -1,0 +1,15 @@
+{
+  "name": "exp2_resize",
+  "layers": 1,
+  "resize": true,
+  "hidden": 512,
+  "epochs": 12,
+  "patience": 3,
+  "batch_size": 128,
+  "lr": 0.001,
+  "lr_decay": 0.85,
+  "overfit": 0,
+  "best_val_loss": 0.8296998552197157,
+  "parameters": 1181575,
+  "device": "cpu"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "baseline",
+  "layers": 1,
+  "resize": false,
+  "hidden": 512,
+  "epochs": 12,
+  "patience": 3,
+  "batch_size": 128,
+  "lr": 0.001,
+  "lr_decay": 0.85,
+  "overfit": 0,
+  "best_val_loss": 0.8184976697004982,
+  "parameters": 1181575,
+  "device": "cpu"
+}

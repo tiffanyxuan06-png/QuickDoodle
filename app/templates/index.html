@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doodle Completer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='dist/app.css') }}">
+  <script type="module" src="{{ url_for('static', filename='dist/app.js') }}"></script>
+</head>
+<body>
+  <!-- The page itself is built from frontend/src/App.jsx -->
+  <div id="root" data-categories='{{ categories | tojson }}'></div>
+  <noscript>Doodle Completer needs JavaScript. Turn it on and reload the page.</noscript>
+</body>
+</html>

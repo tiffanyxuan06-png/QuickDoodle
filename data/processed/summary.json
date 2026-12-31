@@ -1,0 +1,66 @@
+{
+  "apple": {
+    "downloaded": 20000,
+    "not_recognised": 672,
+    "duplicate": 0,
+    "bad_length": 4,
+    "usable": 19324
+  },
+  "cat": {
+    "downloaded": 20000,
+    "not_recognised": 3246,
+    "duplicate": 0,
+    "bad_length": 199,
+    "usable": 16555
+  },
+  "dog": {
+    "downloaded": 20000,
+    "not_recognised": 1148,
+    "duplicate": 0,
+    "bad_length": 601,
+    "usable": 18251
+  },
+  "fish": {
+    "downloaded": 20000,
+    "not_recognised": 1156,
+    "duplicate": 0,
+    "bad_length": 7,
+    "usable": 18837
+  },
+  "flower": {
+    "downloaded": 20000,
+    "not_recognised": 836,
+    "duplicate": 0,
+    "bad_length": 335,
+    "usable": 18829
+  },
+  "house": {
+    "downloaded": 20000,
+    "not_recognised": 437,
+    "duplicate": 0,
+    "bad_length": 6,
+    "usable": 19557
+  },
+  "butterfly": {
+    "downloaded": 20000,
+    "not_recognised": 579,
+    "duplicate": 0,
+    "bad_length": 88,
+    "usable": 19333
+  },
+  "car": {
+    "downloaded": 20000,
+    "not_recognised": 2407,
+    "duplicate": 0,
+    "bad_length": 154,
+    "usable": 17439
+  },
+  "tree": {
+    "downloaded": 20000,
+    "not_recognised": 879,
+    "duplicate": 0,
+    "bad_length": 1406,
+    "usable": 17715
+  },
+  "scale": 28.88968849182129
+}

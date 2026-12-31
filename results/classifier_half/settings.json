@@ -1,0 +1,22 @@
+{
+  "task": "half",
+  "epochs": 8,
+  "patience": 3,
+  "batch_size": 128,
+  "lr": 0.001,
+  "workers": 2,
+  "best_val_top1": 0.8847777777777778,
+  "categories": [
+    "apple",
+    "cat",
+    "dog",
+    "fish",
+    "flower",
+    "house",
+    "butterfly",
+    "car",
+    "tree"
+  ],
+  "device": "cpu",
+  "parameters": 548985
+}
