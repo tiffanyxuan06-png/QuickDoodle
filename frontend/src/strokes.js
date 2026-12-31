@@ -3,6 +3,11 @@
 export const SIZE = 255;
 export const INK = "#3d3a35";      // the user's lines
 export const MARKER = "#e87979";   // the AI's lines
+// Rainbow mode: each AI stroke takes the next colour. All are at least 3:1 against white paper.
+export const RAINBOW = ["#d95f5f", "#c8701c", "#a68512", "#4f9a55", "#3a88c4", "#8a6cc9", "#cf5f9c"];
+// The AI pen: true = rainbow, a colour string = that colour, anything else = the coral marker.
+export const PENS = [["Coral", MARKER], ["Orange", "#c8701c"], ["Green", "#4f9a55"], ["Blue", "#3a88c4"], ["Purple", "#8a6cc9"], ["Pink", "#cf5f9c"]];
+export const aiColour = (pen, i) => (pen === true ? RAINBOW[i % RAINBOW.length] : typeof pen === "string" ? pen : MARKER);
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const countPoints = (strokes) => strokes.reduce((sum, [xs]) => sum + xs.length, 0);
@@ -47,24 +52,25 @@ function firstPart([xs, ys], count) {
 }
 
 // Draw the user's strokes and the first `aiPoints` points of the AI's strokes.
-export function drawDoodle(context, strokes, aiStrokes, aiPoints = Infinity) {
+export function drawDoodle(context, strokes, aiStrokes, aiPoints = Infinity, rainbow = false) {
   const view = viewFor([...strokes, ...aiStrokes]);
   context.clearRect(0, 0, context.canvas.width, context.canvas.height);
   strokes.forEach((stroke) => drawStroke(context, stroke, INK, view));
   let left = aiPoints;
-  for (const stroke of aiStrokes) {
+  for (const [i, stroke] of aiStrokes.entries()) {
     if (left <= 0) break;
-    drawStroke(context, firstPart(stroke, left), MARKER, view);
+    drawStroke(context, firstPart(stroke, left), aiColour(rainbow, i), view);
     left -= stroke[0].length;
   }
 }
 
-export function downloadPng(strokes, choice) {
+export function downloadPng(strokes, choice, rainbow = false, colours = null) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const context = canvas.getContext("2d");
-  drawDoodle(context, strokes, choice.ai_strokes);
-  context.globalCompositeOperation = "destination-over";   // white paper behind the lines
+  drawDoodle(context, strokes, choice.ai_strokes, Infinity, rainbow);
+  context.globalCompositeOperation = "destination-over";   // colouring, then white paper, behind the lines
+  if (colours) context.drawImage(colours, 0, 0, canvas.width, canvas.height);
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
   canvas.toBlob((blob) => {

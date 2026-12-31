@@ -1,0 +1,27 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "docs/mockup/studio-mockup.html"
+        ],
+        "createdAt": "2026-12-31T06:48:29.728Z",
+        "reason": "user confirmed: asked to keep 'same design as before' (existing cream/butter Doodle Completer palette)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/mockup/studio-mockup.html",
+          "frontend/src/studio.css"
+        ],
+        "createdAt": "2026-12-31T06:48:29.974Z",
+        "reason": "false positive: the mockup has no one-sided border; buttons use a bottom inset shadow (house 'eraser' style)"
+      }
+    ]
+  }
+}

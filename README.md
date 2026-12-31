@@ -29,6 +29,20 @@ python3 -m venv .venv
 
 Open http://127.0.0.1:5000. Press Ctrl+C in the terminal to stop. The app works without internet.
 
+## Doodle Studio: photo, idea and art styles
+
+The app opens on a start page. Press **Start doodling** to enter the studio, which has three modes:
+
+- **Finish my half**: the original Doodle Completer (works offline).
+- **Photo to doodle**: turns a photo into pen lines on your computer (works offline), then
+  "Finish it in Draw mode" or restyle the photo as pencil, watercolour, anime, pop art, crayon or pixel art.
+- **Type an idea**: Gemini draws any idea line by line. If the idea names one of the nine categories,
+  our LSTM draws one too (this part also works offline).
+
+Art styles and Gemini drawings need a free Google Gemini key. Copy `.env.example` to `.env` in this
+folder and paste your key after `GEMINI_API_KEY=`. Restart the app after changing `.env`.
+Never share `.env` or put it in a zip. Ideas and restyled photos are sent to Google; nothing is stored.
+
 ## Run the tests
 
 `python -m pytest -q` (use the Python inside `.venv`, as above)

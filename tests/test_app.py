@@ -96,3 +96,9 @@ def test_invalid_seed(client, seed):
 def test_not_a_number(client):
     raw = '{"strokes": [[[NaN, 10], [10, 20]]]}'
     assert client.post("/api/complete", data=raw, content_type="application/json").status_code == 400
+
+
+def test_live_guess(client):
+    body = client.post("/api/guess", json={"strokes": CAT}).get_json()
+    assert body["category"] == "cat" and 0 < body["prob"] <= 1
+    assert client.post("/api/guess", json={"strokes": [[[1, 2], [1, 2]]]}).status_code == 400   # too little
