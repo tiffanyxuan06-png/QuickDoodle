@@ -6,7 +6,6 @@ export const MARKER = "#e87979";   // the AI's lines
 // Rainbow mode: each AI stroke takes the next colour. All are at least 3:1 against white paper.
 export const RAINBOW = ["#d95f5f", "#c8701c", "#a68512", "#4f9a55", "#3a88c4", "#8a6cc9", "#cf5f9c"];
 // The AI pen: true = rainbow, a colour string = that colour, anything else = the coral marker.
-export const PENS = [["Coral", MARKER], ["Orange", "#c8701c"], ["Green", "#4f9a55"], ["Blue", "#3a88c4"], ["Purple", "#8a6cc9"], ["Pink", "#cf5f9c"]];
 export const aiColour = (pen, i) => (pen === true ? RAINBOW[i % RAINBOW.length] : typeof pen === "string" ? pen : MARKER);
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

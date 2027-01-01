@@ -1,7 +1,6 @@
 """Doodle Studio tools: photo to doodle, prompt to doodle and art styles. Gemini is faked, never called."""
 import base64
 import io
-import json
 
 import pytest
 from PIL import Image, ImageDraw
@@ -11,8 +10,9 @@ from src.config import WEIGHTS_DIR
 if not (WEIGHTS_DIR / "app_settings.json").exists():
     pytest.skip("models not trained yet", allow_module_level=True)
 
-from app import studio  # noqa: E402
+from app import line_ai, studio  # noqa: E402
 from app.app import create_app  # noqa: E402
+from app.svg import svg_to_strokes  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -97,40 +97,110 @@ def test_prompt_checks(client):
 def test_prompt_without_key_still_uses_our_model(client):
     body = client.post("/api/prompt", json={"prompt": "a happy cat", "seed": 42}).get_json()
     assert body["category"] == "cat" and body["our_strokes"]
-    assert body["ai_strokes"] is None and "key" in body["ai_problem"]
+    assert body["ai_strokes"] is None and "online AI is off" in body["ai_problem"]
     response = client.post("/api/prompt", json={"prompt": "a dragon"})
-    assert response.status_code == 503 and "key" in response.get_json()["error"]
+    assert response.status_code == 503 and "online AI is off" in response.get_json()["error"]
 
 
 def test_prompt_with_ai(client, monkeypatch):
-    drawing = {"strokes": [{"x": [10, 300, 50], "y": [-5, 20, 40]},   # off the canvas: clamped
-                           {"x": [1, 2], "y": [3]},                   # broken: dropped
-                           {"x": [5, True], "y": [5, 6]}]}            # not numbers: dropped
-    fake_gemini(monkeypatch, [{"text": json.dumps(drawing)}])
+    drawing = """Here it is: <svg viewBox="0 0 256 256"><!-- plan: body, leg -->
+        <circle cx="100" cy="100" r="50"/><path d="M100 150 C100 170 120 170 120 200"/>
+        <path d="M 1"/><path d="hello"/><circle cx="5"/><script>bad()</script></svg>"""
+    fake_gemini(monkeypatch, [{"text": drawing}])
     body = client.post("/api/prompt", json={"prompt": "a dragon"}).get_json()
-    assert body["ai_strokes"] == [[[10.0, 255.0, 50.0], [0.0, 20.0, 40.0]]]
+    assert len(body["ai_strokes"]) == 2                                # broken shapes are dropped
+    assert all(0 <= v <= 255 for xs, ys in body["ai_strokes"] for v in xs + ys)
     assert body["our_strokes"] is None and body["category"] is None
+
+
+@pytest.mark.parametrize("text", ["", "sorry, no", "<svg></svg>", '<svg><path d="M1 1"/></svg>'])
+def test_prompt_ai_sent_no_drawing(client, monkeypatch, text):
+    fake_gemini(monkeypatch, [{"text": text}])
+    assert client.post("/api/prompt", json={"prompt": "a dragon"}).status_code == 503
+
+
+def test_svg_shapes():
+    path = "M60 140 C60 80 196 80 196 140 S60 200 60 140 Z m10 0 h20 v10 q5 5 10 0 t10 0 A 40 20 0 0 1 140 200 L 10-20.5.5 9"
+    strokes = svg_to_strokes(f'<path d="{path}"/><rect width="9" height="5"/><line x2="8"/><polygon points="1,1 5,1 3,4"/>', 256)
+    assert len(strokes) == 5
+    assert all(len(xs) == len(ys) > 1 and 0 <= min(xs + ys) and max(xs + ys) <= 255 for xs, ys in strokes)
 
 
 # --------------------------------------------------------------- art styles
 
-@pytest.mark.parametrize("style", ["pencil", "watercolour", "pop art", "crayon", "pixel art"])
+@pytest.mark.parametrize("style", ["ai sketch", "pencil", "watercolour", "pop art", "crayon", "pixel art", "cartoon"])
 def test_local_art_styles_need_no_key(client, style):
     image = send_photo(client, "/api/style", style=style).get_json()["image"]
     picture = Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[1])))
     assert picture.mode == "RGB" and min(picture.size) > 100
 
 
-def test_art_style(client, monkeypatch):
-    fake_gemini(monkeypatch, [{"text": "here"}, {"inlineData": {"mimeType": "image/png", "data": "QUJD"}}])
-    body = send_photo(client, "/api/style", style="anime").get_json()
-    assert body["image"] == "data:image/png;base64,QUJD"
-    assert send_photo(client, "/api/style", style="glitter").status_code == 400
+def test_ai_lines_are_strokes_on_the_canvas(client):
+    strokes = send_photo(client, "/api/photo", artist="ai").get_json()["strokes"]
+    assert strokes and all(0 <= min(xs + ys) and max(xs + ys) <= 255 for xs, ys in strokes)
 
 
-def test_art_style_needs_key(client):
-    assert send_photo(client, "/api/style", style="anime").status_code == 503
+def test_unknown_artist(client):
+    assert send_photo(client, "/api/photo", artist="robot").status_code == 400
+
+
+def test_ai_sketch_without_its_weights(client, monkeypatch):
+    line_ai.load_network.cache_clear()
+    monkeypatch.setattr(line_ai, "WEIGHTS", line_ai.WEIGHTS.with_name("missing.pt"))
+    response = send_photo(client, "/api/style", style="ai sketch")
+    assert response.status_code == 400 and "other choices still work" in response.get_json()["error"]
+
+
+@pytest.mark.parametrize("style", ["glitter", "anime"])   # anime was removed: its online AI costs money
+def test_unknown_art_style(client, style):
+    assert send_photo(client, "/api/style", style=style).status_code == 400
 
 
 def test_studio_page(client):
     assert client.get("/studio").status_code == 200
+
+
+def answers(monkeypatch, *replies):
+    """Fake Gemini: one reply per call. A number is an error code, a list is a good answer. Returns the models asked."""
+    asked, replies = [], list(replies)
+
+    def post(url, **kwargs):
+        asked.append(url.split("/models/")[1].split(":")[0])
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+
+        class Reply:
+            ok = not isinstance(reply, int)
+            status_code = 200 if ok else reply
+
+            def json(self):
+                return {"candidates": [{"content": {"parts": reply}}]}
+        return Reply()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(studio.requests, "post", post)
+    monkeypatch.setattr(studio.time, "sleep", lambda seconds: None)
+    return asked
+
+
+GOOD = [{"text": '<svg><path d="M1 1 L50 60 L90 20"/></svg>'}]
+
+
+@pytest.mark.parametrize("first", [503, 429, 500, 404, studio.requests.Timeout()])
+def test_busy_ai_uses_the_backup_model(client, monkeypatch, first):
+    asked = answers(monkeypatch, first, GOOD)
+    response = client.post("/api/prompt", json={"prompt": "a dragon"})
+    assert response.status_code == 200 and response.get_json()["ai_strokes"]
+    assert asked == studio.TEXT_MODELS
+
+
+def test_ai_busy_every_time(client, monkeypatch):
+    asked = answers(monkeypatch, 503, 503, 503)
+    response = client.post("/api/prompt", json={"prompt": "a dragon"})
+    assert response.status_code == 503 and "busy" in response.get_json()["error"] and len(asked) == 3
+
+
+@pytest.mark.parametrize("reply", [400, 403, studio.requests.ConnectionError()])
+def test_wrong_key_or_no_internet_is_not_tried_again(client, monkeypatch, reply):
+    asked = answers(monkeypatch, reply)
+    assert client.post("/api/prompt", json={"prompt": "a dragon"}).status_code == 503 and len(asked) == 1

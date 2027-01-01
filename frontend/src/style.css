@@ -104,8 +104,8 @@ input, textarea { caret-color: var(--ai-pen); }
 .launch { position: relative; margin-top: 74px; }
 .launch .hamster { left: 50%; bottom: calc(100% - 16px); margin-left: -58px; z-index: 0; }
 .start-button { position: relative; z-index: 1; min-height: 76px; padding: 10px 48px 15px; font-size: 27px; border-radius: 26px 30px 24px 32px; }
-.burst { position: absolute; left: 50%; top: 50%; z-index: 2; pointer-events: none; }
-.burst svg { position: absolute; width: clamp(84px, 9vw, 124px); left: 0; top: 0; translate: -50% -50%; visibility: hidden; }
+.burst { position: absolute; left: 50%; top: 50%; z-index: 0; pointer-events: none; }
+.burst svg { position: absolute; width: clamp(84px, 9vw, 124px); left: 0; top: 0; visibility: hidden; }
 .burst polyline, .notes .ai-lines polyline { stroke-dasharray: 1; }
 .notes { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; margin-top: 12px; list-style: none; }
 .notes button {

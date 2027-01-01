@@ -1,9 +1,17 @@
 // Colouring in, like a colouring book. Colours live on their own canvas under the lines,
 // so crayon never covers the drawing.
 export const CRAYONS = [
-  ["red", "#ef7d7a"], ["orange", "#f6a85a"], ["yellow", "#f9d976"], ["green", "#86c98a"], ["teal", "#6ccbc4"],
-  ["blue", "#7aaeea"], ["purple", "#ad92e3"], ["pink", "#f4a5c9"], ["brown", "#c29271"], ["grey", "#c4beb5"],
+  ["Red", "#e03131"], ["Orange", "#ee6c00"], ["Yellow", "#f5b800"], ["Green", "#2f9e44"], ["Blue", "#1c7ed6"], ["Purple", "#8e44d8"],
 ];
+// The extra colours behind "More": more basics, then soft ones, dark ones, and skin, white and black.
+export const MORE_CRAYONS = [
+  ["Pink", "#e64980"], ["Brown", "#8d5524"], ["Teal", "#0c9a8d"], ["Lime", "#74a80f"], ["Sky", "#22a7d8"], ["Grey", "#868e96"],
+  ["Soft red", "#ff8787"], ["Soft orange", "#ffa94d"], ["Soft green", "#69c97b"], ["Soft blue", "#74b9f5"], ["Soft purple", "#b794ef"], ["Soft pink", "#f58fb8"],
+  ["Dark red", "#9b1c1c"], ["Dark orange", "#b04a00"], ["Dark green", "#1b6b2f"], ["Dark blue", "#154a8a"], ["Dark purple", "#5b2a91"], ["Dark pink", "#a61e4d"],
+  ["Soft yellow", "#f9d976"], ["Peach", "#ffd0b0"], ["Light brown", "#c29271"], ["Light grey", "#c4beb5"], ["White", "#ffffff"], ["Black", "#2b2926"],
+];
+// The AI pen has the same colours, but not white: white lines would be invisible on the paper.
+export const MORE_PENS = MORE_CRAYONS.map((crayon) => (crayon[0] === "White" ? ["Gold", "#c99700"] : crayon));
 const GAP = 3;   // doodle lines often do not quite meet; paint will not leak through gaps this small
 
 function hexToRgb(hex) {

@@ -1,29 +1,29 @@
-"""The new Doodle Studio tools: photo to doodle and most art styles (local), prompt to doodle and anime (Gemini)."""
+"""The new Doodle Studio tools: photo to doodle and art styles (local), prompt to doodle (Gemini)."""
 import base64
 import io
-import json
 import os
 import re
+import time
 
 import numpy as np
 import requests
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 
 from src.config import CANVAS_SIZE, CATEGORIES, ROOT
-from src.preprocess import simplify_strokes
+
+from .line_ai import line_drawing
+from .svg import svg_to_strokes
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]   # free and fast; the second one is the backup
+THINKING = "medium"                              # "minimal" is about twice as fast, but less careful
+AI_SECONDS = 60                                  # longest wait for the online AI, all tries together
+TRY_NEXT = (404, 429, 500, 502, 503, 504)        # model closed or busy: ask the next one
 MAX_PHOTO_PIXELS = 40_000_000
+PHOTO_SIZE = 420                                 # photos are traced at this size
 MAX_PHOTO_POINTS = 1500
+AI_LINES_SIZE = 300                              # the network draws fewer, bigger lines on a small photo
 MAX_AI_POINTS = 2000
-STYLES = {
-    "pencil": "a soft graphite pencil sketch on white paper, with light shading",
-    "watercolour": "a loose watercolour painting with soft washes and visible paper texture",
-    "anime": "a clean anime illustration with bold outlines and cel shading",
-    "pop art": "bold pop art with thick black outlines, flat bright colours and halftone dots",
-    "crayon": "a child's wax crayon drawing with waxy texture and bright colours",
-    "pixel art": "16-bit pixel art with a small colour palette and crisp pixels",
-}
 
 
 class StudioError(ValueError):
@@ -85,8 +85,21 @@ def thin(mask):
 STEPS = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)]   # straight steps first
 
 
+def _flatten(pixels, reach=6, limit=24, rounds=3):
+    """Average every pixel with nearby pixels of a similar colour: texture goes away, edges stay."""
+    for _ in range(rounds):
+        total, weight = np.zeros_like(pixels), np.zeros(pixels.shape[:2] + (1,), np.float32)
+        for dy in range(-reach, reach + 1, 2):
+            for dx in range(-reach, reach + 1, 2):
+                near = np.roll(pixels, (dy, dx), (0, 1))
+                alike = np.exp(-((pixels - near) ** 2).sum(2, keepdims=True) / (2 * limit * limit))
+                total, weight = total + near * alike, weight + alike
+        pixels = total / weight
+    return pixels
+
+
 def trace(skeleton, min_length):
-    """Follow one-pixel lines into strokes, starting from line ends."""
+    """Follow one-pixel lines into paths of (y, x), starting from line ends. At a crossing, go straight on."""
     left = skeleton.copy()
     height, width = left.shape
 
@@ -94,96 +107,186 @@ def trace(skeleton, min_length):
         return [(y + dy, x + dx) for dy, dx in STEPS
                 if 0 <= y + dy < height and 0 <= x + dx < width and left[y + dy, x + dx]]
 
-    ys, xs = np.nonzero(left)
-    ends = [(y, x) for y, x in zip(ys, xs) if len(neighbours(y, x)) == 1]
-    strokes = []
-    for start in ends + list(zip(ys, xs)):
+    points = [(int(y), int(x)) for y, x in zip(*np.nonzero(left))]
+    ends = [point for point in points if len(neighbours(*point)) == 1]
+    paths = []
+    for start in ends + points:
         if not left[start]:
             continue
-        path, here = [start], start
-        left[here] = False
-        while (nxt := neighbours(*here)):
-            here = nxt[0]
-            left[here] = False
-            path.append(here)
+        path = [start]
+        left[start] = False
+        while options := neighbours(*path[-1]):
+            (y, x), (old_y, old_x) = path[-1], path[max(0, len(path) - 7)]
+
+            def straight(step):
+                dy, dx = step[0] - y, step[1] - x
+                return (dy * (y - old_y) + dx * (x - old_x)) / (dy * dy + dx * dx) ** 0.5
+
+            path.append(max(options, key=straight) if len(path) > 2 else options[0])
+            left[path[-1]] = False
         if len(path) >= min_length:
-            strokes.append([[float(x) for _, x in path], [float(y) for y, _ in path]])
-    return strokes
+            paths.append(path)
+    return paths
 
 
-def photo_to_strokes(image, detail=5):
-    """Turn a photo into doodle strokes on the 0-255 canvas. detail is 1 (simple) to 10 (detailed)."""
+def _spread(seed, mask):
+    """Grow the seed pixels along the mask, so weak parts stay if they touch a strong line."""
+    while True:
+        around = np.pad(seed, 1)
+        grown = np.any([around[a:a + seed.shape[0], b:b + seed.shape[1]] for a in range(3) for b in range(3)], axis=0)
+        grown &= mask
+        if (grown == seed).all():
+            return seed
+        seed = grown
+
+
+def _smooth_path(path, reach=4):
+    """Take the steps out of a pixel path with a moving average. Both ends stay where they are."""
+    points = np.array(path, dtype=float)
+    if len(points) < 2 * reach + 2:
+        return points
+    longer = np.concatenate([np.repeat(points[:1], reach, 0), points, np.repeat(points[-1:], reach, 0)])
+    sums = np.cumsum(np.concatenate([np.zeros((1, 2)), longer]), axis=0)
+    smooth = (sums[2 * reach + 1:] - sums[:-2 * reach - 1]) / (2 * reach + 1)
+    smooth[0], smooth[-1] = points[0], points[-1]
+    return smooth
+
+
+def _simple_lines(pixels, detail):
+    """Image processing: find the thin dark lines and edges with a difference of Gaussians."""
+    sigma = 2.6 - detail * 0.1                         # less blur = more small details
+    dark = []
+    for colour in range(3):                            # red, green and blue: also finds edges between equal greys
+        layer = Image.fromarray(pixels[:, :, colour])
+        near = np.asarray(layer.filter(ImageFilter.GaussianBlur(sigma)), np.float32)
+        wide = np.asarray(layer.filter(ImageFilter.GaussianBlur(sigma * 1.6)), np.float32)
+        dark.append(wide - near)                       # positive on dark lines
+    dark = _without_border(np.max(dark, axis=0))
+    level = 4 + (detail - 1) * 0.9
+    strong = dark > max(np.percentile(dark, 98 - level * 0.6), 2.0)
+    weak = dark > max(np.percentile(dark, 93 - level * 1.3), 1.2)
+    return strong, weak
+
+
+def _ai_lines(pixels, detail):
+    """AI: the ready-made network of the AI sketch draws the lines. We only keep its dark ones."""
+    sketch = _ask_network(Image.fromarray(pixels), AI_LINES_SIZE).filter(ImageFilter.GaussianBlur(1.1))
+    dark = _without_border(1 - np.asarray(sketch, np.float32) / 255)
+    level = 0.58 - detail * 0.025                      # more detail = lighter lines are kept too
+    return dark > level, dark > level * 0.45
+
+
+def _without_border(dark):
+    dark[:5] = dark[-5:] = dark[:, :5] = dark[:, -5:] = 0        # the photo's border is not a line
+    return dark
+
+
+def photo_to_strokes(image, detail=5, artist="simple"):
+    """Turn a photo into doodle strokes on the 0-255 canvas.
+
+    detail is 1 (simple) to 10 (detailed). artist is "simple" (image processing) or "ai" (network)."""
     if isinstance(detail, bool) or not isinstance(detail, int) or not 1 <= detail <= 10:
         raise StudioError("Detail must be a whole number from 1 to 10.")
-    gray = ImageOps.contain(image.convert("L"), (CANVAS_SIZE, CANVAS_SIZE))
-    sigma = 2.2 - detail * 0.15                        # less blur = more small details
-    soft = np.asarray(gray.filter(ImageFilter.GaussianBlur(sigma)), dtype=float)
-    wide = np.asarray(gray.filter(ImageFilter.GaussianBlur(sigma * 1.6)), dtype=float)
-    darker_edge = wide - soft                          # difference of Gaussians, positive on dark lines
-    share = 2.0 + detail * 0.8                         # percent of pixels that become ink
-    mask = darker_edge > max(np.percentile(darker_edge, 100 - share), 1.0)
-    strokes = trace(thin(mask), min_length=14 - detail)
-    if not strokes:
+    if artist not in ARTISTS:
+        raise StudioError("Pick simple lines or AI lines.")
+    image = ImageOps.contain(image.convert("RGB"), (PHOTO_SIZE, PHOTO_SIZE))
+    small = image
+    for _ in range(3):                                 # wipe out fur, brush marks and noise, keep big shapes
+        small = small.filter(ImageFilter.MedianFilter(5))
+    pixels = _flatten(np.asarray(small, dtype=np.float32), limit=28 - detail * 0.8, rounds=4).clip(0, 255).astype(np.uint8)
+
+    strong, weak = ARTISTS[artist](pixels, detail)
+    paths = trace(thin(_spread(strong, weak)), min_length=int(34 - detail * 2.2))
+    if not paths:
         raise StudioError("We could not find any lines in this photo. Try one with a clear subject.")
 
-    offset_x = (CANVAS_SIZE - gray.width) / 2           # centre portrait or landscape photos
-    offset_y = (CANVAS_SIZE - gray.height) / 2
-    strokes = [[[x + offset_x for x in xs], [y + offset_y for y in ys]] for xs, ys in strokes]
-    strokes = sorted(simplify_strokes(strokes), key=lambda s: -len(s[0]))   # long outlines are drawn first
+    scale = (CANVAS_SIZE - 1) / PHOTO_SIZE
+    offset = [(CANVAS_SIZE - 1 - side * scale) / 2 for side in (image.height, image.width)]   # centre the photo
     kept, total = [], 0
-    for stroke in strokes:
-        if total + len(stroke[0]) > MAX_PHOTO_POINTS:
+    for path in sorted(paths, key=len, reverse=True):            # long outlines are drawn first
+        points = _smooth_path(path) * scale + offset
+        points = np.round(np.concatenate([points[:-1:4], points[-1:]]), 1)
+        total += len(points)
+        if total > MAX_PHOTO_POINTS:
             break
-        kept.append(stroke)
-        total += len(stroke[0])
+        kept.append([points[:, 1].tolist(), points[:, 0].tolist()])
     return kept
+
+
+ARTISTS = {"simple": _simple_lines, "ai": _ai_lines}
 
 
 # ---------------------------------------------------------------- Gemini AI
 
-def ask_gemini(model_setting, default, parts, config):
+def ask_gemini(parts, config):
+    """Ask Gemini. If a model is busy or slow, wait a moment and try the backup model too."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
-        raise NeedsAI("This needs the online AI, but no Gemini key is set up yet. See .env.example.")
-    model = os.environ.get(model_setting, default)
-    try:
-        response = requests.post(GEMINI_URL.format(model), headers={"x-goog-api-key": key},
-                                 json={"contents": [{"parts": parts}], "generationConfig": config},
-                                 timeout=90)
-    except requests.RequestException:
-        raise NeedsAI("The online AI is not reachable. Check the internet connection and try again.") from None
-    if response.status_code == 429:
-        raise NeedsAI("The online AI is busy (too many requests). Wait a minute and try again.")
-    if not response.ok:
-        raise NeedsAI(f"The online AI said no (error {response.status_code}). Check the key and model in .env.")
-    try:
-        return response.json()["candidates"][0]["content"]["parts"]
-    except (KeyError, IndexError, ValueError):
-        raise NeedsAI("The online AI did not send a drawing back. Try different words.") from None
-
-
-DRAW_PROMPT = """You are a doodle artist. Draw "{prompt}" as a simple, cute line doodle, like a
-quick marker sketch. Use a 256 by 256 canvas: x goes right, y goes down, both from 0 to 255.
-Fill most of the canvas. Use 4 to 30 strokes, in the order a person would draw them (big shapes
-first, details last). Each stroke is one pen line with 2 to 60 points; curves need enough points
-to look smooth. Answer only with JSON: {{"strokes": [{{"x": [..], "y": [..]}}, ...]}}"""
-
-
-def clean_ai_strokes(raw):
-    """Keep only well-formed strokes inside the canvas."""
-    strokes, total = [], 0
-    for stroke in raw.get("strokes", []) if isinstance(raw, dict) else []:
-        xs, ys = (stroke.get("x"), stroke.get("y")) if isinstance(stroke, dict) else (None, None)
-        if not (isinstance(xs, list) and isinstance(ys, list)) or not xs or len(xs) != len(ys):
-            continue
-        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in xs + ys):
-            continue
-        if total + len(xs) > MAX_AI_POINTS:
+        print("Online AI is off: no GEMINI_API_KEY. Add it to .env (see .env.example), then restart the app.")
+        raise NeedsAI("The online AI is off right now. Try a cat or a house!")
+    tries = TEXT_MODELS + TEXT_MODELS[:1]
+    deadline = time.monotonic() + AI_SECONDS
+    for number, model in enumerate(tries):
+        left = deadline - time.monotonic()
+        if number and left < 5:
             break
-        clamp = lambda v: round(min(CANVAS_SIZE - 1, max(0, float(v))), 1)   # noqa: E731
-        strokes.append([[clamp(x) for x in xs], [clamp(y) for y in ys]])
-        total += len(xs)
-    return strokes
+        try:
+            response = requests.post(GEMINI_URL.format(model), headers={"x-goog-api-key": key},
+                                     json={"contents": [{"parts": parts}], "generationConfig": config},
+                                     timeout=min(left, AI_SECONDS / 2))
+        except requests.Timeout:
+            print(f"Gemini model {model} was too slow.")
+            problem = "The online AI is too slow right now. Try again soon."
+        except requests.RequestException as error:
+            print(f"Gemini model {model} was not reachable ({type(error).__name__}).")   # never print the key
+            raise NeedsAI("No answer from the online AI. Check your internet.") from None
+        else:
+            if response.ok:
+                try:
+                    return response.json()["candidates"][0]["content"]["parts"]
+                except (KeyError, IndexError, ValueError):
+                    raise NeedsAI("The online AI sent no drawing. Try different words.") from None
+            print(f"Gemini error {response.status_code} for model {model}.")
+            if response.status_code not in TRY_NEXT:
+                raise NeedsAI(f"The online AI is not working (error {response.status_code}). Try later.")
+            problem = "The online AI is busy. Wait a minute and try again."
+            if number + 1 < len(tries):
+                time.sleep(1 + number)
+    raise NeedsAI(problem)
+
+
+DRAW_PROMPT = """You are a children's book artist. Draw "{prompt}" as a cute, simple, clean line doodle.
+
+First plan: inside one SVG comment, list the 5 to 10 parts that make "{prompt}" easy to recognise,
+and where each part goes on the page, so that they touch and have sensible sizes.
+Then draw the parts as SVG with viewBox="0 0 256 256" (x goes right, y goes down).
+
+Rules:
+- Draw the whole thing, seen from its most recognisable side, centred and filling the page.
+- Use 8 to 24 elements: <path>, <circle>, <ellipse> or <line>. One element is one pen line.
+- Use smooth curves (C and Q) for natural shapes. Close body shapes with Z.
+- Lines only: no fill, no text, no groups, no transform, no background.
+- Parts must join: a leg starts on the body, a hat sits on the head.
+- Big shapes first, then small details. Give living things a friendly face.
+
+
+Example for "a penguin with a scarf":
+<svg viewBox="0 0 256 256">
+<!-- egg body centre 128,140; white belly inside it; scarf across the neck y 108; flippers on both sides; feet at the bottom y 232; eyes and beak above the scarf -->
+<path d="M128 20 C80 20 62 70 60 130 C58 195 85 230 128 230 C171 230 198 195 196 130 C194 70 176 20 128 20 Z"/>
+<path d="M90 128 C74 168 90 214 128 214 C166 214 182 168 166 128"/>
+<path d="M70 98 C100 116 156 116 186 98 L190 118 C156 136 100 136 66 118 Z"/>
+<path d="M150 127 C156 145 156 160 150 176 L170 174 C176 158 176 142 170 123"/>
+<path d="M62 128 C40 146 32 170 38 190 C50 186 58 176 62 166"/>
+<path d="M194 128 C216 146 224 170 218 190 C206 186 198 176 194 166"/>
+<path d="M98 228 C78 230 74 244 92 244 L120 244 C124 236 118 230 112 229"/>
+<path d="M158 228 C178 230 182 244 164 244 L136 244 C132 236 138 230 144 229"/>
+<circle cx="108" cy="62" r="5"/>
+<circle cx="148" cy="62" r="5"/>
+<path d="M116 74 C122 70 134 70 140 74 C136 84 132 88 128 90 C124 88 120 84 116 74 Z"/>
+</svg>
+
+Now draw "{prompt}". Answer only with the SVG."""
 
 
 def read_prompt(data):
@@ -206,12 +309,15 @@ def find_category(prompt):
 
 
 def prompt_to_strokes(prompt):
-    parts = ask_gemini("GEMINI_TEXT_MODEL", "gemini-flash-latest", [{"text": DRAW_PROMPT.format(prompt=prompt)}],
-                       {"responseMimeType": "application/json", "temperature": 0.8})
-    try:
-        strokes = clean_ai_strokes(json.loads("".join(part.get("text", "") for part in parts)))
-    except ValueError:
-        strokes = []
+    """The AI plans the parts, then writes them as SVG shapes. We turn the shapes into pen strokes."""
+    parts = ask_gemini([{"text": DRAW_PROMPT.format(prompt=prompt)}],
+                       {"temperature": 0.8, "thinkingConfig": {"thinkingLevel": THINKING}})
+    strokes, total = [], 0
+    for stroke in svg_to_strokes("".join(part.get("text", "") for part in parts), CANVAS_SIZE):
+        total += len(stroke[0])
+        if total > MAX_AI_POINTS:
+            break
+        strokes.append(stroke)
     if not strokes:
         raise NeedsAI("The online AI could not draw that. Try different words.")
     return strokes
@@ -258,29 +364,64 @@ def _pixel_art(image):
     return tiny.resize((tiny.width * 12, tiny.height * 12), Image.Resampling.NEAREST)
 
 
-# These run on this computer in a fraction of a second. Anime needs the online AI.
-LOCAL_STYLES = {"pencil": _pencil, "watercolour": _watercolour, "pop art": _pop_art,
-                "crayon": _crayon, "pixel art": _pixel_art}
+def _without_specks(ink, smallest=45):
+    """Remove ink blobs with fewer than `smallest` pixels. Every blob spreads its largest number to all its pixels."""
+    height, width = ink.shape
+    blob = np.where(ink, np.arange(1, height * width + 1).reshape(height, width), 0)
+    for _ in range(400):
+        around = np.pad(blob, 1)
+        grown = np.max([around[1 + a:height + 1 + a, 1 + b:width + 1 + b]
+                        for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0) * ink
+        if (grown == blob).all():
+            break
+        blob = grown
+    return ink & (np.bincount(blob.ravel())[blob] >= smallest)
+
+
+def _cartoon(image):
+    """Flat areas of bright colour with thick ink lines. A picture filter, not an AI."""
+    image = ImageOps.contain(image, (520, 520))
+    size = image.width * 2, image.height * 2
+    for _ in range(4):
+        image = image.filter(ImageFilter.MedianFilter(5))
+    pixels = _flatten(np.asarray(image, dtype=np.float32)).clip(0, 255)
+
+    flat = ImageEnhance.Color(Image.fromarray(pixels.astype(np.uint8))).enhance(1.4)
+    flat = ImageEnhance.Brightness(flat).enhance(1.1)
+    flat = flat.quantize(16, method=Image.Quantize.MAXCOVERAGE, kmeans=3, dither=Image.Dither.NONE).convert("RGB")
+    flat = flat.filter(ImageFilter.ModeFilter(9)).resize(size, Image.Resampling.BICUBIC)
+    flat = flat.filter(ImageFilter.MedianFilter(5))
+
+    grey = Image.fromarray(pixels.mean(axis=2).astype(np.uint8))     # ink where a spot is darker than around it
+    near = np.asarray(grey.filter(ImageFilter.GaussianBlur(1.1)), np.float32)
+    wide = np.asarray(grey.filter(ImageFilter.GaussianBlur(3.2)), np.float32)
+    ink = Image.fromarray((_without_specks(wide - near > 3.5) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+    ink = ink.resize(size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(1.6))
+    ink = ink.point(lambda v: max(0, min(255, (v - 100) * 5)))       # smooth but sharp line edges
+    return Image.composite(Image.new("RGB", size, (45, 35, 60)), flat, ink)
+
+
+# These all run on this computer, for free. No photo is sent anywhere.
+def _ask_network(image, size):
+    try:
+        return line_drawing(image, size)
+    except (OSError, RuntimeError) as error:                 # weights file missing or damaged
+        raise StudioError("The AI that draws lines is not available right now. The other choices still work.") from error
+
+
+def _ai_sketch(image):
+    """The only style made by a trained network (not ours, see line_ai.py). The other styles are fixed steps."""
+    return _ask_network(image, 560).convert("RGB")
+
+
+STYLES = {"ai sketch": _ai_sketch, "pencil": _pencil, "watercolour": _watercolour, "pop art": _pop_art, "crayon": _crayon,
+          "pixel art": _pixel_art, "cartoon": _cartoon}
 
 
 def restyle(image, style):
     if style not in STYLES:
         raise StudioError("Pick one of the art styles.")
-    if style in LOCAL_STYLES:
-        picture = LOCAL_STYLES[style](ImageOps.contain(image.convert("RGB"), (900, 900)))
-        buffer = io.BytesIO()
-        picture.save(buffer, "PNG")
-        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-    small = ImageOps.contain(image, (1024, 1024))
+    picture = STYLES[style](ImageOps.contain(image.convert("RGB"), (900, 900)))
     buffer = io.BytesIO()
-    small.save(buffer, "JPEG", quality=90)
-    parts = ask_gemini("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image", [
-        {"text": f"Redraw this photo as {STYLES[style]}. Keep the same subject, pose and framing."},
-        {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(buffer.getvalue()).decode()}},
-    ], {"responseModalities": ["TEXT", "IMAGE"]})
-    for part in parts:
-        picture = part.get("inlineData") or part.get("inline_data")
-        if picture:
-            mime = picture.get("mimeType") or picture.get("mime_type") or "image/png"
-            return f"data:{mime};base64,{picture['data']}"
-    raise NeedsAI("The online AI did not send a picture back. Try again or pick another style.")
+    picture.save(buffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()

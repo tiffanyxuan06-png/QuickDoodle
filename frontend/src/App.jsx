@@ -2,7 +2,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 
-import { CRAYONS, fill } from "./colouring";
+import { CRAYONS, MORE_CRAYONS, MORE_PENS, fill } from "./colouring";
 import Doodle from "./Doodle";
 import { Hamster, Paws, Rabbit, RabbitPaws } from "./Friends";
 import {
@@ -10,22 +10,21 @@ import {
 } from "./Icons";
 import Start from "./Start";
 import starters from "./starters.json";
-import { PENS, SIZE, countPoints, downloadPng, drawDoodle, reducedMotion } from "./strokes";
+import { SIZE, countPoints, downloadPng, drawDoodle, reducedMotion } from "./strokes";
 
 const NO_LINES = [];
 const OFFLINE = "The app is not answering. Check that it is still running, then try again.";
 const MODES = [
   { id: "finish", label: "Finish my half", icon: PencilIcon,
-    title: "Draw half a doodle.", intro: "Stop about halfway. The AI imagines three ways to finish it." },
+    title: "Draw half a doodle.", intro: "Stop about halfway. Our own AI imagines three ways to finish it." },
   { id: "photo", label: "Photo to doodle", icon: PhotoIcon,
-    title: "Turn a photo into a doodle.", intro: "Three small steps. Doodles and most styles stay on this computer." },
+    title: "Turn a photo into a doodle.", intro: "Three small steps. Your photo stays on this computer." },
   { id: "prompt", label: "Type an idea", icon: IdeaIcon,
-    title: "Type an idea.", intro: "The AI draws it line by line. If it is one of our nine things, our own model draws one too." },
+    title: "Type an idea.", intro: "Google’s Gemini draws it. If it is one of our nine things, our own model draws one too." },
 ];
-const LOCAL_STYLES = ["pencil", "watercolour", "pop art", "crayon", "pixel art"];
-const STYLES = [...LOCAL_STYLES, "anime"];
+const STYLES = ["ai sketch", "pencil", "watercolour", "pop art", "crayon", "pixel art", "cartoon"];
 const IDEAS = ["a rocket to the moon", "a robot waving", "a birthday cake", "a cat in a party hat"];
-const capital = (text) => text[0].toUpperCase() + text.slice(1);
+const capital = (text) => (text.startsWith("ai ") ? "AI" + text.slice(2) : text[0].toUpperCase() + text.slice(1));
 const aOrAn = (word) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
 function modeFromAddress() {
@@ -192,12 +191,14 @@ function ColourLayer({ canvas, lines, active, tool, crayon, onBefore, onMiss }) 
 
 // ------------------------------------------------------------------ results
 
-function Picture({ strokes, aiStrokes, rainbow, name, note, selected, onSelect }) {
+function Picture({ strokes, aiStrokes, rainbow, name, note, share, selected, onSelect }) {
   return (
     <button type="button" className="picture" aria-pressed={selected} onClick={onSelect}>
       <Doodle strokes={strokes} aiStrokes={aiStrokes} rainbow={rainbow} />
       <span className="name">{name}</span>
-      <span className="sure">{note}</span>
+      <span className="sure">{note}
+        {share !== undefined && <span className="bar" aria-hidden="true"><i style={{ width: `${Math.max(2, share * 100)}%` }} /></span>}
+      </span>
     </button>
   );
 }
@@ -216,20 +217,74 @@ function Compare({ before, after, style }) {
   );
 }
 
-// The colour the AI draws its lines in: rainbow, or one colour from the palette.
+// A "More" button that opens a box with extra colours. Used by the AI pen and by Colour it in.
+function MoreColours({ id, colours, value, onPick }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const opener = useRef(null);
+  const extra = colours.some(([, hex]) => hex === value);   // a colour from the box is in use
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event) => { if (!box.current.contains(event.target)) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  function close(event) {
+    if (event.key !== "Escape" || !open) return;
+    setOpen(false);
+    opener.current.focus();
+  }
+
+  return (
+    <div className="more-colours" ref={box} onKeyDown={close}>
+      <button type="button" ref={opener} className={extra ? "opener extra" : "opener"} aria-expanded={open} aria-controls={id}
+        style={extra ? { "--crayon": value } : undefined} onClick={() => setOpen(!open)}>
+        <PaletteIcon />More
+      </button>
+      {open && (
+        <div className="palette" id={id} role="group" aria-labelledby={`${id}-title`}>
+          <h2 id={`${id}-title`}>More colours</h2>
+          <Crayons colours={colours} value={value} onPick={onPick} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Crayons({ colours, value, onPick }) {
+  return (
+    <ul className="crayons">
+      {colours.map(([name, hex]) => (
+        <li key={name}>
+          <button type="button" aria-label={name} title={name} aria-pressed={value === hex} style={{ "--crayon": hex }}
+            onClick={() => onPick(hex)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The colours for colouring in: six basics, and a box with more.
+function CrayonBox({ crayon, onPick }) {
+  return (
+    <div className="crayon-box">
+      <Crayons colours={CRAYONS} value={crayon} onPick={onPick} />
+      <MoreColours id="more-crayons" colours={MORE_CRAYONS} value={crayon} onPick={onPick} />
+    </div>
+  );
+}
+
+// The colour the AI draws its lines in: rainbow, a basic colour, or one from the "More" box.
 function PenPalette({ pen, onPick }) {
   return (
     <div className="pens" role="group" aria-labelledby="pens-title">
-      <span id="pens-title">AI pen</span>
-      <ul>
-        {[["Rainbow", true], ...PENS].map(([name, value]) => (
-          <li key={name}>
-            <button type="button" aria-label={`${name} lines`} title={name} aria-pressed={pen === value}
-              className={value === true ? "rainbow" : undefined} style={value === true ? undefined : { "--pen": value }}
-              onClick={() => onPick(value)} />
-          </li>
-        ))}
-      </ul>
+      <span id="pens-title">Line colour</span>
+      <button type="button" className="rainbow" aria-label="Rainbow lines" title="Rainbow" aria-pressed={pen === true}
+        onClick={() => onPick(true)} />
+      <Crayons colours={CRAYONS} value={pen} onPick={onPick} />
+      <MoreColours id="more-pens" colours={MORE_PENS} value={pen} onPick={onPick} />
     </div>
   );
 }
@@ -274,6 +329,7 @@ function Studio({ categories, mode, onMode, onHome }) {
   const [borrowing, setBorrowing] = useState(false);
   const [photo, setPhoto] = useState(null);         // { blob, small, src }
   const [detail, setDetail] = useState(5);
+  const [artist, setArtist] = useState("simple");   // who traces the photo: fixed steps or the network
   const [photoLines, setPhotoLines] = useState(NO_LINES);
   const [previews, setPreviews] = useState({});     // style -> small picture
   const [styled, setStyled] = useState(null);       // { style, image }
@@ -420,17 +476,17 @@ function Studio({ categories, mode, onMode, onHome }) {
     setMessage({ text: "" });
     // Previews of each local style, made from the tiny copy while the user picks the detail.
     setPreviews({});
-    for (const style of LOCAL_STYLES) {
+    for (const style of STYLES) {
       ask("api/style", { method: "POST", body: photoForm(shrunk.small, { style }) })
         .then(({ body }) => body && setPreviews((all) => ({ ...all, [style]: body.image })));
     }
   }
 
-  async function photoToDoodle() {
+  async function photoToDoodle(by = artist) {
     if (busy) return;
     setBusy(true);
-    setMessage({ text: "Tracing the lines…" });
-    const { body, error } = await ask("api/photo", { method: "POST", body: photoForm(photo.blob, { detail }) });
+    setMessage({ text: by === "ai" ? "The AI is drawing…" : "Tracing the lines…" });
+    const { body, error } = await ask("api/photo", { method: "POST", body: photoForm(photo.blob, { detail, artist: by }) });
     setBusy(false);
     if (!body) return oops(error);
     setPhotoLines(body.strokes);
@@ -443,18 +499,12 @@ function Studio({ categories, mode, onMode, onHome }) {
     setColouring(false);
     if (style === null) return setStyled(null);
     setBusy(true);
-    setMessage({ text: `Painting it as ${style}…`, small: style === "anime" ? "the online AI takes a few seconds" : "" });
+    setMessage({ text: style === "ai sketch" ? "The AI is sketching…" : `Painting it as ${style}…` });
     const { body, error } = await ask("api/style", { method: "POST", body: photoForm(photo.blob, { style }) });
     setBusy(false);
     if (!body) return oops(error);
     setStyled({ style, image: body.image });
     setMessage({ text: `${capital(style)}!`, small: "drag the line to compare" });
-  }
-
-  function finishPhoto() {
-    setStrokes(photoLines);
-    setResult(null);
-    onMode("finish");
   }
 
   // ---- type an idea
@@ -518,16 +568,23 @@ function Studio({ categories, mode, onMode, onHome }) {
     if (mode === "photo") {
       if (step === 1) return null;
       return <>
+        <div className="artists" role="group" aria-label="Who draws the doodle">
+          {[["simple", "Simple lines", "more lines"], ["ai", "AI lines", "fewer, neater"]].map(([id, label, hint]) => (
+            <button key={id} type="button" aria-pressed={artist === id} aria-disabled={busy}
+              onClick={() => { if (busy || artist === id) return; setArtist(id); if (step === 3) photoToDoodle(id); }}>
+              {label}<small>{hint}</small>
+            </button>
+          ))}
+        </div>
         <label className="slider">
           <span>Detail <output>{detail}</output></span>
           <input type="range" min="1" max="10" step="1" value={detail} onChange={(e) => setDetail(Number(e.target.value))} />
           <span className="ends" aria-hidden="true"><span>simple</span><span>detailed</span></span>
         </label>
-        <button type="button" className={step === 2 ? "eraser main-action" : "eraser"} aria-disabled={busy} onClick={photoToDoodle}>
+        <button type="button" className={step === 2 ? "eraser main-action" : "eraser"} aria-disabled={busy} onClick={() => photoToDoodle()}>
           {step === 2 ? "Turn into doodle" : "Trace again"}
         </button>
         {step === 3 && !showStyle && colourIt}
-        {step === 3 && !showStyle && <button type="button" className="eraser" disabled={busy} onClick={finishPhoto}>Finish it in Draw mode</button>}
         {showStyle && <a className="eraser" href={styled.image} download={`doodle-studio-${styled.style.replace(" ", "-")}.png`}>Save picture</a>}
       </>;
     }
@@ -630,14 +687,7 @@ function Studio({ categories, mode, onMode, onHome }) {
 
           {colouring ? (
             <div className="dock">
-              <ul className="crayons" aria-label="Colours">
-                {CRAYONS.map(([name, hex]) => (
-                  <li key={name}>
-                    <button type="button" aria-label={name} aria-pressed={crayon === hex} style={{ "--crayon": hex }}
-                      onClick={() => { setCrayon(hex); if (tool === "eraser") setTool("fill"); }} />
-                  </li>
-                ))}
-              </ul>
+              <CrayonBox crayon={crayon} onPick={(hex) => { setCrayon(hex); if (tool === "eraser") setTool("fill"); }} />
               <button type="button" className="eraser" onClick={undoColour}>Undo</button>
               <button type="button" className="eraser" onClick={savePicture}>Save</button>
               <button type="button" className="eraser main-action" onClick={() => setColouring(false)}>Done</button>
@@ -652,7 +702,7 @@ function Studio({ categories, mode, onMode, onHome }) {
             <h2 id="results-title">Three endings</h2>
             {[0, 1, 2].map((rank) => (result && !busy
               ? <Picture key={`${result.seed}-${rank}`} strokes={strokes} aiStrokes={result.choices[rank].ai_strokes}
-                  rainbow={pen} name={result.choices[rank].category} note={sureness(result.choices[rank].prob)}
+                  rainbow={pen} name={result.choices[rank].category} note={sureness(result.choices[rank].prob)} share={result.choices[rank].prob}
                   selected={rank === selected} onSelect={() => setSelected(rank)} />
               : <div key={rank} className={busy ? "picture blank busy" : "picture blank"} />))}
             {result
@@ -677,18 +727,17 @@ function Studio({ categories, mode, onMode, onHome }) {
                 </li>
                 {STYLES.map((style) => (
                   <li key={style}>
-                    <button type="button" className={style === "anime" ? "anime" : undefined} aria-pressed={styled?.style === style}
+                    <button type="button" aria-pressed={styled?.style === style}
                       aria-disabled={busy} onClick={() => artStyle(style)}>
-                      {previews[style] || style === "anime"
-                        ? <img className="thumb" src={previews[style] ?? photo.src} alt="" />
+                      {previews[style]
+                        ? <img className="thumb" src={previews[style]} alt="" />
                         : <span className="thumb loading" />}
                       {capital(style)}
-                      {style === "anime" && <small className="online">online AI</small>}
                     </button>
                   </li>
                 ))}
               </ul>
-              <p className="note">Anime is painted by Google&rsquo;s online AI, so for anime your photo is sent to Google.</p>
+              <p className="note">All styles are made on this computer. Your photo is not sent anywhere.</p>
             </>}
           </>}
 
@@ -705,7 +754,7 @@ function Studio({ categories, mode, onMode, onHome }) {
               </div>
             </> : busy ? <>
               <div className="picture blank busy" /><div className="picture blank busy" />
-            </> : <p className="note">The AI&rsquo;s picture appears here. Type an idea under the paper, or try one of these:</p>}
+            </> : <p className="note">The AI&rsquo;s picture appears here. Type an idea above, or try one of these:</p>}
             <ul className="chips" aria-label="Ideas to try">
               {IDEAS.map((text) => (
                 <li key={text}><button type="button" disabled={busy} onClick={() => drawIdea(text)}>{text}</button></li>
@@ -720,10 +769,9 @@ function Studio({ categories, mode, onMode, onHome }) {
         <p className="key"><span className="you">your lines</span><span className={pen === true ? "ai rainbow" : "ai"} style={pen === true ? undefined : { "--pen": pen }}>AI lines</span></p>
         <p>The percentage is how sure the AI is about what you are drawing. It only knows nine things, so it can be
           confidently wrong about anything else.</p>
-        <p>Drawings, photo doodles, colouring and most art styles are made on this computer and are not saved. Ideas
-          you type and photos you turn into anime are sent to Google&rsquo;s Gemini AI to make the picture; this app
-          does not keep them.</p>
-        <p>Trained on Quick, Draw! by Google, CC BY 4.0. The beginnings come from its test drawings, which the AI did
+        <p>Drawings, photo doodles, colouring and art styles are made on this computer and are not saved. Ideas
+          you type are sent to Google&rsquo;s Gemini AI to make the picture; this app does not keep them.</p>
+        <p>AI lines and AI sketch use a ready-made network, Informative Drawings by Chan et al. (MIT licence). Our own models are trained on Quick, Draw! by Google, CC BY 4.0. The beginnings come from its test drawings, which the AI did
           not see during training.</p>
         <form method="dialog"><button className="eraser main-action">Close</button></form>
       </dialog>
