@@ -140,7 +140,7 @@ def create_app(completer=None):
             raise StudioError("Choose a photo first.")
         detail = request.form.get("detail", "5")
         image = read_photo(upload.read())
-        return jsonify(strokes=photo_to_strokes(image, int(detail) if detail.isdigit() else 0))
+        return jsonify(strokes=photo_to_strokes(image, int(detail) if detail.isdigit() else 0, request.form.get("artist", "simple")))
 
     @app.post("/api/prompt")
     def prompt_doodle():

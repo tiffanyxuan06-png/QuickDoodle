@@ -115,12 +115,12 @@ export default function Hub({ onOpen }) {
         <p><b>How the AI works.</b> Finish my half uses our own LSTM, trained on Google&rsquo;s Quick, Draw! doodles
           of nine things (apple, cat, dog, fish, flower, house, butterfly, car, tree). A CNN classifier makes the live
           guess; the stars show how sure it is (1 star under 50%, 2 stars under 80%, 3 stars above). Photo to doodle
-          traces the photo&rsquo;s edges on this computer (XDoG). Typed ideas and the anime style use Google&rsquo;s
-          Gemini online AI.</p>
-        <p><b>Privacy.</b> Drawings, photo doodles, colouring and most art styles are made on this computer. The fridge
-          keeps the last 12 saved drawings in this browser only. Ideas you type, and photos you turn into anime, are
-          sent to Google&rsquo;s Gemini to make the picture; this app does not keep them. Unsafe words are blocked
-          before anything is sent, and the app asks for a grown-up before a photo leaves the computer.</p>
+          traces the photo&rsquo;s edges on this computer (XDoG), or with a ready-made network, Informative Drawings by
+          Chan et al. (MIT licence), for AI lines and AI sketch. Typed ideas use Google&rsquo;s Gemini online AI.</p>
+        <p><b>Privacy.</b> Drawings, photos, photo doodles, colouring and art styles are made on this computer; photos
+          never leave it. The fridge keeps the last 12 saved drawings in this browser only. Ideas you type are sent to
+          Google&rsquo;s Gemini to make the picture; this app does not keep them. Unsafe words are blocked before
+          anything is sent.</p>
         <p>Trained on Quick, Draw! by Google, CC BY 4.0. The half-drawing ideas come from its test drawings, which the
           AI did not see during training.</p>
         <form method="dialog"><button className="eraser main-action">Close</button></form>

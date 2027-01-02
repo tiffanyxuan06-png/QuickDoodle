@@ -108,7 +108,7 @@
 .compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .compare .divider { position: absolute; top: 0; bottom: 0; width: 4px; translate: -50% 0; border-radius: 4px; background: var(--paper); box-shadow: 0 0 8px rgba(61, 58, 53, .35); pointer-events: none; }
 .compare input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
-.compare:focus-within { outline: 3px solid var(--charcoal); outline-offset: -6px; }
+.compare:has(input:focus-visible) .divider { width: 8px; background: var(--charcoal); }   /* keyboard users */
 
 /* ------------------------------------------------------------------ panel (turns over for results) */
 .panel { position: relative; height: var(--nb); perspective: 1500px; }
@@ -168,7 +168,38 @@ legend { padding: 0; margin-bottom: 6px; font: 500 14px "Fredoka", sans-serif; c
 .pen-colour input::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%;
   background: var(--ink); border: 5px solid var(--paper); box-shadow: 0 0 0 2px var(--charcoal), 0 4px 8px rgba(61, 58, 53, .35); }
 .pen-colour input:focus-visible { outline: 3px solid var(--charcoal); outline-offset: 3px; }
-.colour-grid ul { display: grid; grid-template-columns: repeat(5, minmax(0, 44px)); gap: 8px; list-style: none; }
+/* the "More" colours box (colouring in) */
+.more-colours { position: relative; }
+.more-colours .opener {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 88px; height: 44px; padding-inline: 12px; border-radius: 15px 18px 14px 17px;
+  background: #f6ece0; font: 500 14px "Fredoka", sans-serif;
+  box-shadow: inset 0 -3px 0 #eadfce;
+}
+.more-colours .opener svg { width: 17px; }
+.more-colours .opener[aria-expanded="true"] { background: var(--butter); box-shadow: inset 0 -3px 0 #e9c457; }
+.more-colours .opener.extra { box-shadow: inset 0 -7px 0 var(--crayon), 0 0 0 3px var(--paper), 0 0 0 5px var(--charcoal); }
+.palette {
+  position: absolute; left: 0; right: 0; top: calc(100% + 10px); z-index: 6; min-width: 280px;
+  padding: 14px;
+  border-radius: 22px 26px 21px 25px;
+  background: var(--paper);
+  box-shadow: 0 22px 44px -20px rgba(61, 58, 53, .55), 0 0 0 2px #f1e6d6;
+  transform-origin: 20% 0;
+  animation: pop .35s var(--bounce);
+}
+.palette h2 { font-size: 17px; }
+.crayons { display: grid; grid-template-columns: repeat(6, 36px); justify-content: space-between; gap: 9px 6px; margin-top: 10px; list-style: none; }
+.crayons button {
+  width: 100%; aspect-ratio: 1;
+  border-radius: 46% 54% 50% 48%;
+  background: var(--crayon);
+  box-shadow: inset 0 -4px 0 rgba(61, 58, 53, .14);
+  transition: transform .3s var(--bounce), box-shadow .2s;
+}
+.crayons button:hover { transform: translateY(-3px) rotate(-6deg); }
+.crayons button[aria-pressed="true"] { box-shadow: inset 0 -4px 0 rgba(61, 58, 53, .14), 0 0 0 3px var(--paper), 0 0 0 6px var(--charcoal); }
+.colour-grid ul { display: grid; grid-template-columns: repeat(6, minmax(0, 44px)); gap: 8px; list-style: none; }
 .colour-grid button {
   width: 100%; height: 44px;
   border-radius: 46% 54% 50% 48%;
@@ -259,7 +290,9 @@ a.eraser { color: inherit; text-decoration: none; font-family: "Fredoka", sans-s
 .name { width: fit-content; margin-left: -6px; padding: 0 8px; border-radius: 9px 11px 8px 12px; font: 500 18px "Fredoka", sans-serif; transition: background-color .3s; }
 .name::first-letter { text-transform: uppercase; }
 [aria-pressed="true"] .name { background: var(--butter); }
-.sure { padding-left: 2px; font: 600 13px/1.3 "Nunito", sans-serif; color: #6b665d; }
+.bar { display: block; height: 8px; margin-top: 5px; border-radius: 5px; background: #f0e6d8; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 5px; background: #4f9a55; }
+.sure { padding-left: 2px; font: 600 14px/1.3 "Nunito", sans-serif; color: #6b665d; }
 .busy { animation: breathe 1.6s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .55; } }
 .picture .ai-lines polyline { stroke-dasharray: 1 1.1; animation: pencil .7s calc(.5s + var(--order) * .12s) ease-in-out backwards; }
@@ -282,9 +315,13 @@ a.eraser { color: inherit; text-decoration: none; font-family: "Fredoka", sans-s
 .styles .thumb { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; background: #fbf7ef; }
 .styles svg.thumb { padding: 4px; }
 .styles .thumb.loading { animation: breathe 1s ease-in-out infinite alternate; }
-.styles .online { position: absolute; top: 8px; right: 6px; padding: 1px 8px; border-radius: 9px; background: var(--paper); font: 600 11px "Nunito", sans-serif; color: #3d6a8f; }
-.styles .anime img { filter: saturate(.25) blur(1.5px) brightness(1.08); }
-.styles .anime::after { content: "\2726"; position: absolute; top: 6px; left: 6px; right: 6px; aspect-ratio: 4 / 3; display: grid; place-items: center; font-size: 26px; color: #8a6cc9; pointer-events: none; }
+
+/* who traces the photo: simple steps or the AI */
+.artists { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.artists button { min-height: 52px; padding: 6px 10px; border-radius: 18px 22px 17px 21px; background: var(--paper); box-shadow: inset 0 -4px 0 #eadfce; font: 500 16px/1.2 "Fredoka", sans-serif; }
+.artists small { display: block; font: 600 13px "Nunito", sans-serif; color: #5f5a52; }
+.artists button[aria-pressed="true"] { background: var(--butter); box-shadow: inset 0 -4px 0 #e9c457; }
+.artists button[aria-disabled="true"] { cursor: progress; }
 
 /* ------------------------------------------------------------------ dialogs */
 dialog.about {
