@@ -47,6 +47,7 @@ folder and paste your key after `GEMINI_API_KEY=`. Restart the app after changin
 Never share `.env` or put it in a zip. Typed ideas are sent to Google;
 photos and drawings are sent to our server to make the pictures. We do not save them. Colouring in happens in your browser.
 Pictures saved to My fridge stay in that browser only.
+The online version does not use Gemini. There, Type an idea uses only our own model and its nine things.
 
 ## Run the tests
 

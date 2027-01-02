@@ -15,7 +15,7 @@ import { addToFridge, isMuted, play, setMuted, stars } from "./kit";
 import Start from "./Start";
 import starters from "./starters.json";
 import {
-  HIDE_IDEA, MARKER, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
+  MARKER, OWN_MODEL_ONLY, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
 } from "./strokes";
 
 const NO_LINES = [];
@@ -26,7 +26,7 @@ const MODES = [
   { id: "finish", label: "Finish my half" },
   { id: "photo", label: "Photo to doodle" },
   { id: "prompt", label: "Type an idea" },
-].filter(({ id }) => !(HIDE_IDEA && id === "prompt"));
+];
 const STYLES = ["ai sketch", "pencil", "watercolour", "pop art", "crayon", "pixel art", "cartoon"];
 // Picture cards for Type an idea. Cat, fish and flower are our own model's doodles, so those work offline too.
 const IDEA_CARDS = [
@@ -45,6 +45,8 @@ const IDEA_CARDS = [
 ];
 const capital = (text) => (text.startsWith("ai ") ? "AI" + text.slice(2) : text[0].toUpperCase() + text.slice(1));
 const aOrAn = (word) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
+// Online there is no Gemini, so the cards are the nine things our own model knows.
+const OWN_CARDS = Object.entries(burst).map(([name, strokes]) => ({ prompt: aOrAn(name), label: capital(name), strokes }));
 
 // "/" is the start page, "/studio" the meadow hub and "/studio?mode=…" one of the three notebooks.
 function sceneFromAddress() {
@@ -416,7 +418,7 @@ function Studio({ categories, mode, onMode }) {
       : ["Lovely!", "Stop about halfway, then press Finish it!"],
     photo: [["Show me a photo!", "I'll turn it into a doodle"], ["Nice photo!", "Slide for more or fewer lines"],
       ["Here's your doodle!", "Pick a style or colour it in"]][step - 1],
-    prompt: ["Tell me what to draw!", "Tap a picture card or type your own idea"],
+    prompt: ["Tell me what to draw!", OWN_MODEL_ONLY ? "Tap a card or type one of my 9 things" : "Tap a picture card or type your own idea"],
   };
   const hasResults = { finish: Boolean(result) || busy, photo: step === 3, prompt: Boolean(drawn) || busy }[mode];
   const flipped = hasResults && !toolsOpen && !colouring;
@@ -584,7 +586,7 @@ function Studio({ categories, mode, onMode }) {
   // ---- type an idea
   async function drawIdea(text = idea) {
     if (busy) return;
-    if (!text.trim()) return oops("Type what you would like to see first, for example: a cat wearing a hat.");
+    if (!text.trim()) return oops(`Type what you would like to see first, for example: a cat${OWN_MODEL_ONLY ? "" : " wearing a hat"}.`);
     setIdea(text);
     setBusy(true);
     setMessage({ text: "Sketching your idea…" });
@@ -598,6 +600,7 @@ function Studio({ categories, mode, onMode }) {
     setDrawn(body);
     play("tada");
     setPick(body.ai_strokes ? "ai" : "ours");
+    if (OWN_MODEL_ONLY) return setMessage({ text: `Ta-da! ${capital(aOrAn(body.category))}!`, small: "Drawn by our own AI" });
     setMessage(body.ai_problem
       ? { text: "Our model drew this one", small: body.ai_problem, kind: "unsure" }
       : { text: body.our_strokes ? "Two artists, one idea!" : "Ta-da!", small: body.our_strokes ? "tap a picture to see it big" : "" });
@@ -707,12 +710,12 @@ function Studio({ categories, mode, onMode }) {
     return <>
       <h2>What should I draw?</h2>
       <ul className="idea-cards">
-        {IDEA_CARDS.map(({ prompt, label, strokes: lines }) => (
+        {(OWN_MODEL_ONLY ? OWN_CARDS : IDEA_CARDS).map(({ prompt, label, strokes: lines }) => (
           <li key={label}>
             <button type="button" className="idea-card" disabled={busy} onClick={() => drawIdea(prompt)}>
               <Doodle aiStrokes={lines} rainbow={aiPen} />
               <span>{label}</span>
-              {categories.some((c) => prompt.includes(c)) && <small className="offline">works offline</small>}
+              {!OWN_MODEL_ONLY && categories.some((c) => prompt.includes(c)) && <small className="offline">works offline</small>}
             </button>
           </li>
         ))}
@@ -720,7 +723,7 @@ function Studio({ categories, mode, onMode }) {
       <form className="idea" onSubmit={(e) => { e.preventDefault(); drawIdea(); }}>
         <label className="idea-field">
           <span>Type my own</span>
-          <input type="text" maxLength="200" value={idea} placeholder="a dog on a skateboard"
+          <input type="text" maxLength="200" value={idea} placeholder={OWN_MODEL_ONLY ? "a cat" : "a dog on a skateboard"}
             onChange={(e) => setIdea(e.target.value)} />
         </label>
         <button type="submit" className="eraser main-action" aria-disabled={busy}>Draw it!</button>

@@ -10,8 +10,8 @@ export const RAINBOW = ["#d95f5f", "#c8701c", "#a68512", "#4f9a55", "#3a88c4", "
 export const inkFor = (hue) => (hue ? `hsl(${hue} 70% 42%)` : INK);
 export const aiColour = (pen, i) => (pen === true ? RAINBOW[i % RAINBOW.length] : typeof pen === "string" ? pen : MARKER);
 
-// True in the online version, where the server hides Type an idea.
-export const HIDE_IDEA = document.getElementById("root").hasAttribute("data-hide-idea");
+// True in the online version, where Type an idea uses only our own model, never Gemini.
+export const OWN_MODEL_ONLY = document.getElementById("root").hasAttribute("data-own-model-only");
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const countPoints = (strokes) => strokes.reduce((sum, [xs]) => sum + xs.length, 0);
 

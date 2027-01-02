@@ -6,7 +6,7 @@ import tempfile
 import pytest
 from PIL import Image, ImageDraw
 
-from src.config import WEIGHTS_DIR
+from src.config import CATEGORIES, WEIGHTS_DIR
 
 if not (WEIGHTS_DIR / "app_settings.json").exists():
     pytest.skip("models not trained yet", allow_module_level=True)
@@ -122,12 +122,56 @@ def test_prompt_without_key_still_uses_our_model(client):
     assert response.status_code == 503 and "online AI is off" in response.get_json()["error"]
 
 
-def test_type_an_idea_can_be_hidden(client, monkeypatch):
-    assert "data-hide-idea" not in client.get("/").text
-    monkeypatch.setenv("HIDE_IDEA", "1")
-    online = create_app(completer=object()).test_client()
-    assert "data-hide-idea" in online.get("/").text
-    assert online.post("/api/prompt", json={"prompt": "a cat"}).status_code == 404
+@pytest.fixture(scope="module")
+def online():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("OWN_MODEL_ONLY", "1")
+        return create_app().test_client()
+
+
+def test_online_draws_all_nine_things_without_gemini(client, online, monkeypatch):
+    assert "data-own-model-only" in online.get("/").text and "data-own-model-only" not in client.get("/").text
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")           # no_real_ai fails if Gemini is called, even with a key
+    for category in CATEGORIES:
+        body = online.post("/api/prompt", json={"prompt": f"a {category}", "seed": 42}).get_json()
+        assert body["category"] == category and body["our_strokes"]
+        assert body["ai_strokes"] is None and body["ai_problem"] is None
+
+
+@pytest.mark.parametrize("idea, category", [("cats", "cat"), ("a CAT", "cat"), ("draw a cat", "cat"), ("kitty", "cat"),
+                                            ("two puppies!", "dog"), ("butterflies", "butterfly"), ("a tree.", "tree")])
+def test_online_understands_simple_versions(online, idea, category):
+    assert online.post("/api/prompt", json={"prompt": idea, "seed": 42}).get_json()["category"] == category
+
+
+@pytest.mark.parametrize("idea", ["a caterpillar", "a carpet", "a catfish", "a greenhouse", "hotdogs", "a robot waving"])
+def test_online_says_what_it_can_draw(online, idea):
+    response = online.post("/api/prompt", json={"prompt": idea})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == ("I can only draw 9 things here: apple, cat, dog, fish, flower, house, "
+                                            "butterfly, car and tree. Pick one!")
+
+
+def test_laptop_word_matching_is_unchanged():
+    assert studio.find_category("kitty") is None and studio.find_category("cats") == CATEGORIES.index("cat")
+
+
+def test_online_asks_to_try_again_when_every_drawing_is_a_scribble(monkeypatch):
+    class Scribbler:
+        def draw(self, label, seed):
+            return None
+    monkeypatch.setenv("OWN_MODEL_ONLY", "1")
+    response = create_app(completer=Scribbler()).test_client().post("/api/prompt", json={"prompt": "a cat"})
+    assert response.status_code == 503 and "Please try again" in response.get_json()["error"]
+
+
+def test_typed_ideas_are_not_logged(client, online, capfd, caplog):
+    caplog.set_level("DEBUG")
+    for app in (client, online):
+        for idea in ("a cat called Zebedee", "Zebedee the robot", "Zebedee has a gun"):
+            app.post("/api/prompt", json={"prompt": idea, "seed": 42})
+    out, err = capfd.readouterr()
+    assert "zebedee" not in (out + err + caplog.text).lower()
 
 
 def test_prompt_with_ai(client, monkeypatch):
