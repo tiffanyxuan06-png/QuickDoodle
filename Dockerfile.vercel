@@ -5,6 +5,6 @@ RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorc
 COPY app app
 COPY src src
 COPY weights weights
-# Online version only: Type an idea uses our own model, never Gemini
-ENV OWN_MODEL_ONLY=1
+# 0 = full Type an idea, key only from Vercel's GEMINI_API_KEY setting. 1 = our own model only, never Gemini
+ENV OWN_MODEL_ONLY=0
 CMD ["sh", "-c", "exec gunicorn -b 0.0.0.0:${PORT:-80} -w 1 --threads 4 -t 120 'app.app:create_app()'"]

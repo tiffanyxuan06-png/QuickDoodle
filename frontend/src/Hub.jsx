@@ -123,7 +123,7 @@ export default function Hub({ onOpen }) {
           {OWN_MODEL_ONLY && <> Ideas you type are also sent to our server, and we do not save them.</>}{" "}
           Colouring in happens in your browser. If you press Save to my fridge, the picture is kept only in this
           browser, on this device: the last 12, until you remove them. Anyone who uses this browser can see them.
-          {!OWN_MODEL_ONLY && <> This is the laptop version, so our server is this computer. Ideas you type are sent to
+          {!OWN_MODEL_ONLY && <> On the laptop version, our server is this computer. On the website, it is Vercel. Ideas you type are sent to
             Google&rsquo;s Gemini to make the picture; this app does not keep them. Some unsafe words are blocked before
             anything is sent.</>}</p>
         <p>Trained on Quick, Draw! by Google, CC BY 4.0. The half-drawing ideas come from its test drawings, which the
