@@ -18,14 +18,16 @@ export function loadFridge(store = globalThis.localStorage) {
 
 // Save the list; when storage is full, drop the oldest drawings until it fits. Never throws.
 function keep(items, store) {
-  for (let list = items; list.length; list = list.slice(0, -1)) {
+  let list = items;
+  do {                               // an empty list is saved too, so the last drawing can be removed
     try {
       store.setItem(FRIDGE, JSON.stringify(list));
       return list;
     } catch {
       // full (or blocked): try again with one fewer
     }
-  }
+    list = list.slice(0, -1);
+  } while (list.length);
   return [];
 }
 

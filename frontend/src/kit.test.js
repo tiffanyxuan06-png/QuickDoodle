@@ -50,3 +50,10 @@ test("mute is remembered", () => {
   setMuted(true, store);
   assert.equal(isMuted(store), true);
 });
+
+test("removing the last drawing also removes it from storage", () => {
+  const store = fakeStore();
+  const [item] = addToFridge("only", store);
+  assert.deepEqual(removeFromFridge(item.id, store), []);
+  assert.deepEqual(loadFridge(store), []);
+});

@@ -10,7 +10,7 @@
 </head>
 <body>
   <!-- The page itself is built from frontend/src/App.jsx -->
-  <div id="root" data-categories='{{ categories | tojson }}'></div>
+  <div id="root" data-categories='{{ categories | tojson }}'{% if own_model_only %} data-own-model-only{% endif %}></div>
   <noscript>Doodle Studio needs JavaScript. Turn it on and reload the page.</noscript>
 </body>
 </html>

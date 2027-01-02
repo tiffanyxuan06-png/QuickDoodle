@@ -314,9 +314,14 @@ def read_prompt(data):
     return prompt
 
 
-def find_category(prompt):
-    """The first of our 9 categories named in the prompt, as its number, or None."""
+NICKNAMES = {**dict.fromkeys(("kitty", "kitties", "kitten", "kittens"), "cat"),
+             **dict.fromkeys(("puppy", "puppies", "doggy", "doggie", "doggies"), "dog")}
+
+
+def find_category(prompt, nicknames={}):
+    """The first of our 9 categories named in the prompt, as its number, or None. Only whole words count."""
     for word in re.findall(r"[a-z]+", prompt.lower()):
+        word = nicknames.get(word, word)
         for number, category in enumerate(CATEGORIES):
             if word in (category, category + "s", category + "es", category[:-1] + "ies"):
                 return number

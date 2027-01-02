@@ -63,6 +63,7 @@ export default function Start({ onStart }) {
       return;
     }
     const reach = Math.min(innerWidth, innerHeight) * 0.36;
+    const { top, height } = button.getBoundingClientRect(), middle = top + height / 2;
     const bits = gsap.utils.toArray(".burst svg");
     const tl = gsap.timeline({ onComplete: () => reveal(button.getBoundingClientRect()) });
     timeline.current = tl;
@@ -70,7 +71,8 @@ export default function Start({ onStart }) {
       .to(button, { scale: 0.92, boxShadow: PRESSED, duration: 0.12, ease: "power2.out" })
       .to(button, { scale: 1, boxShadow: IDLE, duration: 0.45, ease: "back.out(2.2)" })
       .to(".start .rabbit", { y: -16, duration: 0.18, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05)
-      .to(".start-copy", { autoAlpha: 0, y: -12, duration: 0.3, ease: "power2.in" }, 0.15);
+      .to(".start-copy", { autoAlpha: 0, y: -12, duration: 0.3, ease: "power2.in" }, 0.15)
+      .to(".launch", { y: innerHeight * 0.48 - middle, duration: 0.5, ease: "power2.inOut" }, 0.3);
     bits.forEach((bit, i) => {
       const angle = (i / bits.length) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.16 : -0.08);
       const far = reach * (i % 2 ? 0.8 : 1);

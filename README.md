@@ -34,7 +34,7 @@ Open http://127.0.0.1:5000. Press Ctrl+C in the terminal to stop. Everything exc
 The app opens on a start page. Press **Start doodling** to enter the studio, which has three modes:
 
 - **Finish my half**: the original Doodle Completer (works offline).
-- **Photo to doodle**: turns a photo into pen lines on your computer (works offline): Simple lines or AI lines. Then
+- **Photo to doodle**: turns a photo into pen lines on our server (on the laptop version, that is your own computer, so it works offline): Simple lines or AI lines. Then
   colour it in, or restyle the photo as AI sketch, pencil, watercolour, pop art, crayon, pixel art or cartoon.
   AI lines and AI sketch use a ready-made network that we did not train: Informative Drawings (Chan, Durand and Isola, 2022,
   MIT licence, https://github.com/carolineec/informative-drawings), in `weights/line_drawing.pt`.
@@ -45,7 +45,9 @@ The app opens on a start page. Press **Start doodling** to enter the studio, whi
 Everything is free. Only Type an idea needs a (free) Google Gemini key. Copy `.env.example` to `.env` in this
 folder and paste your key after `GEMINI_API_KEY=`. Restart the app after changing `.env`.
 Never share `.env` or put it in a zip. Typed ideas are sent to Google;
-photos and drawings stay on this computer. The app stores nothing.
+photos and drawings are sent to our server to make the pictures. We do not save them. Colouring in happens in your browser.
+Pictures saved to My fridge stay in that browser only.
+The online version also uses Gemini. Its key is kept in Vercel's settings.
 
 ## Run the tests
 
