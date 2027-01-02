@@ -5,7 +5,9 @@ export const INK = "#3d3a35";      // the user's lines
 export const MARKER = "#e87979";   // the AI's lines
 // Rainbow mode: each AI stroke takes the next colour. All are at least 3:1 against white paper.
 export const RAINBOW = ["#d95f5f", "#c8701c", "#a68512", "#4f9a55", "#3a88c4", "#8a6cc9", "#cf5f9c"];
-// The AI pen: true = rainbow, a colour string = that colour, anything else = the coral marker.
+// The user's pen: 0 is the dark ink; 1-360 is a hue on the rainbow slider.
+// Lightness 42% keeps even yellow readable on white paper.
+export const inkFor = (hue) => (hue ? `hsl(${hue} 70% 42%)` : INK);
 export const aiColour = (pen, i) => (pen === true ? RAINBOW[i % RAINBOW.length] : typeof pen === "string" ? pen : MARKER);
 
 // True in the online version, where the server hides Type an idea.
@@ -25,16 +27,16 @@ export function viewFor(strokes) {
   return { left: (left + right - size) / 2, top: (top + bottom - size) / 2, size };
 }
 
-function drawStroke(context, [xs, ys], color, view) {
+function drawStroke(context, [xs, ys], color, view, thick = 1) {
   const pixels = context.canvas.width;
   const scale = pixels / view.size;
   const at = (i) => [(xs[i] - view.left) * scale, (ys[i] - view.top) * scale];
   context.strokeStyle = context.fillStyle = color;
-  context.lineWidth = pixels / 78;
+  context.lineWidth = (pixels / 78) * thick;
   context.lineCap = context.lineJoin = "round";
   context.beginPath();
   if (xs.length === 1) {
-    context.arc(...at(0), pixels / 156, 0, 7);
+    context.arc(...at(0), (pixels / 156) * thick, 0, 7);
     context.fill();
     return;
   }
@@ -53,32 +55,42 @@ function firstPart([xs, ys], count) {
 }
 
 // Draw the user's strokes and the first `aiPoints` points of the AI's strokes.
-export function drawDoodle(context, strokes, aiStrokes, aiPoints = Infinity, rainbow = false) {
+export function drawDoodle(context, strokes, aiStrokes, aiPoints = Infinity, rainbow = false, thick = 1, ink = INK) {
   const view = viewFor([...strokes, ...aiStrokes]);
   context.clearRect(0, 0, context.canvas.width, context.canvas.height);
-  strokes.forEach((stroke) => drawStroke(context, stroke, INK, view));
+  strokes.forEach((stroke) => drawStroke(context, stroke, ink, view, thick));
   let left = aiPoints;
   for (const [i, stroke] of aiStrokes.entries()) {
     if (left <= 0) break;
-    drawStroke(context, firstPart(stroke, left), aiColour(rainbow, i), view);
+    drawStroke(context, firstPart(stroke, left), aiColour(rainbow, i), view, thick);
     left -= stroke[0].length;
   }
 }
 
-export function downloadPng(strokes, choice, rainbow = false, colours = null) {
+// The finished picture on white paper: colouring behind the lines. `size` pixels square.
+export function pictureCanvas(strokes, aiStrokes, rainbow = false, colours = null, thick = 1, size = 1024, ink = INK) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1024;
+  canvas.width = canvas.height = size;
   const context = canvas.getContext("2d");
-  drawDoodle(context, strokes, choice.ai_strokes, Infinity, rainbow);
-  context.globalCompositeOperation = "destination-over";   // colouring, then white paper, behind the lines
-  if (colours) context.drawImage(colours, 0, 0, canvas.width, canvas.height);
+  drawDoodle(context, strokes, aiStrokes, Infinity, rainbow, thick, ink);
+  context.globalCompositeOperation = "destination-over";
+  if (colours) context.drawImage(colours, 0, 0, size, size);
   context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+export function downloadUrl(url, name) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
+
+export function downloadPng(canvas, name) {
   canvas.toBlob((blob) => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `doodle-${choice.category}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    const url = URL.createObjectURL(blob);
+    downloadUrl(url, `doodle-${name}.png`);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }

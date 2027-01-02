@@ -46,6 +46,7 @@ Everything is free. Only Type an idea needs a (free) Google Gemini key. Copy `.e
 folder and paste your key after `GEMINI_API_KEY=`. Restart the app after changing `.env`.
 Never share `.env` or put it in a zip. Typed ideas are sent to Google;
 photos and drawings are sent to our server to make the pictures. We do not save them. Colouring in happens in your browser.
+Pictures saved to My fridge stay in that browser only.
 
 ## Run the tests
 

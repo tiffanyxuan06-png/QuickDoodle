@@ -1,0 +1,93 @@
+/* ===================================================== the meadow: sky, hills, and the faded copy behind each notebook */
+.meadow { position: relative; min-height: calc(100dvh - 2 * clamp(20px, 2.6vw, 36px)); }
+.meadow::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60% 34% at 16% 104%, #b8dfa0 97%, transparent 100%),
+    radial-gradient(70% 30% at 86% 106%, #a6d68e 97%, transparent 100%),
+    radial-gradient(120% 26% at 50% 110%, #c9e8b3 97%, transparent 100%),
+    radial-gradient(14px 14px at 12% 86%, #f4a5c9 60%, transparent 65%),
+    radial-gradient(12px 12px at 80% 84%, #f9d976 60%, transparent 65%),
+    radial-gradient(12px 12px at 46% 92%, #fff 60%, transparent 65%),
+    linear-gradient(#e3f2fb, var(--cream) 72%);
+}
+.meadow.faded::before { opacity: .5; }
+
+/* ------------------------------------------------------------------ the hub: cream sketch paper */
+.hub {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-areas: "title title" "stands fridge";
+  align-items: end;
+  gap: 56px 36px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 8px 0 72px;             /* room for the grown-ups button below */
+}
+.hub::before {                    /* faint pencil-dot paper */
+  content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background: #fbf4e8 radial-gradient(rgba(150, 120, 90, .08) 1px, transparent 1.4px) 0 0 / 14px 14px;
+}
+.sparkles { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.hub-title { grid-area: title; justify-self: center; position: relative; text-align: center; text-wrap: balance; font-size: clamp(38px, 4.4vw, 60px); font-weight: 700; color: #3e2a20; }
+.hub-title::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: -12px; height: 6px; border-radius: 3px; background: #f4a896; rotate: -.6deg; }
+
+.stands { grid-area: stands; display: flex; justify-content: center; align-items: flex-end; gap: clamp(16px, 2vw, 24px); list-style: none; }
+.stand { --paw: #fbc1ae; --toe: #e59a82; --pill: #fde4de; position: relative; display: flex; flex-direction: column; align-items: center; }
+.stand-photo { --paw: #fbdcc4; --toe: #dfa27e; --pill: #fdf1c6; }
+.stand-prompt { --paw: #fbd96a; --toe: #e0b43e; --pill: #dcecf8; }
+.friend-peek { position: relative; z-index: 0; pointer-events: none; width: 112px; height: 100px; margin-bottom: -18px; transition: translate .45s var(--bounce); }
+.friend-peek svg { position: absolute; left: 0; bottom: 0; width: 112px; translate: none; rotate: none; transition: none; overflow: visible; }
+.stand-prompt .friend-peek svg { width: 96px; left: 8px; bottom: -6px; }
+.card {
+  position: relative; z-index: 1;
+  display: grid; justify-items: center; gap: 8px;
+  width: clamp(200px, 19vw, 268px); padding: 26px 16px 24px;
+  border: 3px solid #e8dac6; border-radius: 30px;
+  background: #fffdf8;
+  box-shadow: 0 10px 0 #efe3d1, 0 18px 30px -18px rgba(74, 58, 48, .35);
+  transition: translate .45s var(--bounce), box-shadow .3s;
+}
+.paws { position: absolute; left: 50%; top: 76px; z-index: 2; width: 100px; margin-left: -50px; pointer-events: none;
+  fill: var(--paw); stroke: var(--toe); stroke-width: 1.6; stroke-linecap: round; transition: translate .45s var(--bounce); }
+.paws ellipse { stroke: none; }
+.stand:hover .card, .stand:hover .paws, .stand:hover .friend-peek { translate: 0 -8px; }
+.card:active { scale: .97; }
+.card .doodle { width: clamp(110px, 10vw, 140px); }
+.card .ai-lines polyline { stroke-dasharray: 1; animation: pencil 1.1s calc(.5s + var(--order) * .1s) ease-in-out backwards; }
+.card strong { display: inline-flex; align-items: center; gap: 8px; padding: 3px 14px 5px; border-radius: 999px; background: var(--pill); white-space: nowrap; font: 600 clamp(18px, 1.6vw, 22px)/1.2 "Fredoka", sans-serif; color: #3e2a20; }
+.card strong .icon { width: 22px; height: 22px; }
+.card small { font: 700 15px/1.35 "Nunito", sans-serif; color: #5e4f44; }
+
+/* the fridge: a spiral notebook with drawings pinned on */
+.fridge {
+  grid-area: fridge; position: relative;
+  min-height: 360px; padding: 30px 20px 22px; text-align: center;
+  border: 3px solid #e8dac6; border-radius: 26px;
+  background: #fffdf8;
+  box-shadow: 0 10px 0 #efe3d1, 0 18px 30px -18px rgba(74, 58, 48, .35);
+}
+.fridge-rings { position: absolute; left: 50%; top: -24px; width: 220px; margin-left: -110px; fill: none; stroke: #6a5446; stroke-width: 5; stroke-linecap: round; }
+.fridge h2 { font-size: 26px; font-weight: 700; color: #3e2a20; }
+.fridge p { margin-top: 4px; font-size: 15px; color: #5e4f44; }
+.fridge ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; margin-top: 18px; list-style: none; }
+.fridge li { rotate: var(--tilt); }
+.fridge button { position: relative; display: block; width: 100%; padding: 4px; border: 2px solid #ece1d0; border-radius: 10px; background: var(--paper); box-shadow: 0 6px 10px -6px rgba(74, 58, 48, .4); transition: transform .35s var(--bounce); }
+.fridge button::before { content: ""; position: absolute; left: 50%; top: -8px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #f08a8a; box-shadow: inset -2px -2px 0 rgba(0, 0, 0, .12), 0 2px 3px rgba(0, 0, 0, .2); }
+.fridge li:nth-child(3n + 2) button::before { background: #6fa8e8; }
+.fridge li:nth-child(3n) button::before { background: #86c98a; }
+.fridge button:hover { transform: scale(1.08) rotate(2deg); }
+.fridge img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+
+.grown-ups { position: fixed; left: 18px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 18px 4px 14px; border: 3px solid #e0cfb8; border-radius: 999px; background: #fffdf8; font: 600 15px "Nunito", sans-serif; color: #4a3a30; }
+.grown-ups:hover { background: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .stand:hover .card, .stand:hover .paws, .stand:hover .friend-peek { translate: none; } }
+.big-look { position: fixed; inset: 0; margin: auto; z-index: 30; }
+.big-look img { display: block; width: min(440px, 70vw); aspect-ratio: 1; object-fit: contain; }
+
+@media (max-width: 900px) {
+  .hub { grid-template-columns: 1fr; grid-template-areas: "title" "stands" "fridge"; padding-top: 70px; }
+  .stands { flex-wrap: wrap; }
+    .fridge { min-height: 0; }
+}

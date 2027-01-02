@@ -110,9 +110,9 @@ export function Chick({ awake }) {
 }
 
 // The rabbit leans out from behind the paper only when a drawing is finished (see .rabbit in style.css).
-export function Rabbit({ out }) {
+export function Rabbit({ out, happy }) {
   const eyes = useRef(null);
-  useBlink(eyes, out);
+  useBlink(eyes, out && !happy);
   return (
     <svg className={out ? "rabbit out" : "rabbit"} viewBox="0 12 100 104" aria-hidden="true">
       <g fill="#e6b896"><ellipse cx="33" cy="33" rx="9.5" ry="20" transform="rotate(-10 33 33)" /><ellipse cx="67" cy="33" rx="9.5" ry="20" transform="rotate(10 67 33)" /></g>
@@ -120,7 +120,9 @@ export function Rabbit({ out }) {
       <path d="M4 84C4 58 24 46 50 46S96 58 96 84C96 104 78 116 50 116S4 104 4 84z" fill="#e6b896" />
       <ellipse cx="50" cy="88" rx="23" ry="15" fill="#fff4e2" />
       <g fill="#fba894"><ellipse cx="17" cy="86" rx="6" ry="4" /><ellipse cx="83" cy="86" rx="6" ry="4" /></g>
-      <g ref={eyes} fill="#3d3a35"><circle cx="28" cy="75" r="4.8" /><circle cx="72" cy="75" r="4.8" /></g>
+      {happy
+        ? <path d="M22 77q6-8 12 0M66 77q6-8 12 0" fill="none" stroke="#3d3a35" strokeWidth="3.6" strokeLinecap="round" />
+        : <g ref={eyes} fill="#3d3a35"><circle cx="28" cy="75" r="4.8" /><circle cx="72" cy="75" r="4.8" /></g>}
       <path d="M45.5 79.5q4.5-2 9 0q-1 4.5-4.5 5.5q-3.5-1-4.5-5.5z" fill="#e87979" />
       <path d="M41 86.5C41 93 49.5 93 50 86.5C50.5 93 59 93 59 86.5" fill="none" stroke="#3d3a35" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
