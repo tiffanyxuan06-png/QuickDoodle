@@ -10,18 +10,19 @@ import {
 } from "./Icons";
 import Start from "./Start";
 import starters from "./starters.json";
-import { SIZE, countPoints, downloadPng, drawDoodle, reducedMotion } from "./strokes";
+import { HIDE_IDEA, SIZE, countPoints, downloadPng, drawDoodle, reducedMotion } from "./strokes";
 
 const NO_LINES = [];
 const OFFLINE = "The app is not answering. Check that it is still running, then try again.";
+const TOO_LARGE = "This is too large. Try a smaller photo, or clear the page and draw something simpler.";
 const MODES = [
   { id: "finish", label: "Finish my half", icon: PencilIcon,
     title: "Draw half a doodle.", intro: "Stop about halfway. Our own AI imagines three ways to finish it." },
   { id: "photo", label: "Photo to doodle", icon: PhotoIcon,
-    title: "Turn a photo into a doodle.", intro: "Three small steps. Your photo stays on this computer." },
+    title: "Turn a photo into a doodle.", intro: "Three small steps. Your photo is sent to our server to make the picture. We do not save it." },
   { id: "prompt", label: "Type an idea", icon: IdeaIcon,
     title: "Type an idea.", intro: "Google’s Gemini draws it. If it is one of our nine things, our own model draws one too." },
-];
+].filter(({ id }) => !(HIDE_IDEA && id === "prompt"));
 const STYLES = ["ai sketch", "pencil", "watercolour", "pop art", "crayon", "pixel art", "cartoon"];
 const IDEAS = ["a rocket to the moon", "a robot waving", "a birthday cake", "a cat in a party hat"];
 const capital = (text) => (text.startsWith("ai ") ? "AI" + text.slice(2) : text[0].toUpperCase() + text.slice(1));
@@ -36,6 +37,7 @@ function modeFromAddress() {
 async function ask(url, options) {
   try {
     const response = await fetch(url, options);
+    if (response.status === 413) return { error: TOO_LARGE };      // the web host may refuse it before our server sees it
     const body = await response.json();
     return response.ok ? { body } : { error: body.error };
   } catch {
@@ -671,7 +673,7 @@ function Studio({ categories, mode, onMode, onHome }) {
                   <strong>Drop a photo here</strong>
                   <span>or</span>
                   <span className="eraser main-action fake-button">Choose a photo</span>
-                  <small>JPG or PNG · a clear subject works best · it stays on this computer</small>
+                  <small>JPG or PNG · a clear subject works best · we do not save it</small>
                   <input type="file" accept="image/*" disabled={busy} onChange={(e) => choosePhoto(e.target.files[0])} />
                 </label>
               )}
@@ -737,7 +739,7 @@ function Studio({ categories, mode, onMode, onHome }) {
                   </li>
                 ))}
               </ul>
-              <p className="note">All styles are made on this computer. Your photo is not sent anywhere.</p>
+              <p className="note">All styles are made on our server. Your photo is not saved.</p>
             </>}
           </>}
 
@@ -769,8 +771,8 @@ function Studio({ categories, mode, onMode, onHome }) {
         <p className="key"><span className="you">your lines</span><span className={pen === true ? "ai rainbow" : "ai"} style={pen === true ? undefined : { "--pen": pen }}>AI lines</span></p>
         <p>The percentage is how sure the AI is about what you are drawing. It only knows nine things, so it can be
           confidently wrong about anything else.</p>
-        <p>Drawings, photo doodles, colouring and art styles are made on this computer and are not saved. Ideas
-          you type are sent to Google&rsquo;s Gemini AI to make the picture; this app does not keep them.</p>
+        <p>Drawings and photos are sent to our server to make the pictures. We do not save them. Colouring in happens in your browser.
+          {!HIDE_IDEA && <> Ideas you type are sent to Google&rsquo;s Gemini AI to make the picture; this app does not keep them.</>}</p>
         <p>AI lines and AI sketch use a ready-made network, Informative Drawings by Chan et al. (MIT licence). Our own models are trained on Quick, Draw! by Google, CC BY 4.0. The beginnings come from its test drawings, which the AI did
           not see during training.</p>
         <form method="dialog"><button className="eraser main-action">Close</button></form>

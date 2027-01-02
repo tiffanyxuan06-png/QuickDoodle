@@ -7,7 +7,7 @@ import Doodle from "./Doodle";
 import { Hamster } from "./Friends";
 import { IdeaIcon, PencilIcon, PhotoIcon } from "./Icons";
 import starters from "./starters.json";
-import { RAINBOW, reducedMotion } from "./strokes";
+import { HIDE_IDEA, RAINBOW, reducedMotion } from "./strokes";
 
 gsap.registerPlugin(useGSAP);
 
@@ -18,7 +18,7 @@ const NOTES = [
   { mode: "finish", label: "Finish my half", icon: PencilIcon, strokes: starters.cat },
   { mode: "photo", label: "Photo to doodle", icon: PhotoIcon, ai: burst.house },
   { mode: "prompt", label: "Type an idea", icon: IdeaIcon, ai: burst.butterfly },
-];
+].filter(({ mode }) => !(HIDE_IDEA && mode === "prompt"));
 
 export default function Start({ onStart }) {
   const page = useRef(null);
@@ -66,7 +66,8 @@ export default function Start({ onStart }) {
     <div className="start" ref={page}>
       <div className="start-copy">
         <h1>Doodle Studio</h1>
-        <p>Draw half and let the AI finish it, turn a photo into pen lines, or type an idea and watch it draw itself in colour.</p>
+        <p>{HIDE_IDEA ? "Draw half and let the AI finish it, or turn a photo into pen lines."
+          : "Draw half and let the AI finish it, turn a photo into pen lines, or type an idea and watch it draw itself in colour."}</p>
       </div>
 
       <div className="launch">

@@ -1,6 +1,7 @@
 """Doodle Studio tools: photo to doodle, prompt to doodle and art styles. Gemini is faked, never called."""
 import base64
 import io
+import tempfile
 
 import pytest
 from PIL import Image, ImageDraw
@@ -55,6 +56,16 @@ def send_photo(client, url, data=None, **form):
 
 # --------------------------------------------------------- photo to doodle
 
+def test_big_photos_stay_in_memory(client, monkeypatch):
+    def no_disk(*args, **kwargs):
+        pytest.fail("an upload was written to a temporary file")
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", no_disk)
+    monkeypatch.setattr(tempfile, "TemporaryFile", no_disk)
+    big = photo_bytes() + b"0" * 2_000_000                # over Flask's 500 KB limit, still a readable JPEG
+    assert send_photo(client, "/api/photo", big).status_code == 200
+    assert send_photo(client, "/api/style", big, style="pencil").status_code == 200
+
+
 def test_photo_becomes_strokes(client):
     for detail in ("1", "10"):
         response = send_photo(client, "/api/photo", detail=detail)
@@ -100,6 +111,14 @@ def test_prompt_without_key_still_uses_our_model(client):
     assert body["ai_strokes"] is None and "online AI is off" in body["ai_problem"]
     response = client.post("/api/prompt", json={"prompt": "a dragon"})
     assert response.status_code == 503 and "online AI is off" in response.get_json()["error"]
+
+
+def test_type_an_idea_can_be_hidden(client, monkeypatch):
+    assert "data-hide-idea" not in client.get("/").text
+    monkeypatch.setenv("HIDE_IDEA", "1")
+    online = create_app(completer=object()).test_client()
+    assert "data-hide-idea" in online.get("/").text
+    assert online.post("/api/prompt", json={"prompt": "a cat"}).status_code == 404
 
 
 def test_prompt_with_ai(client, monkeypatch):

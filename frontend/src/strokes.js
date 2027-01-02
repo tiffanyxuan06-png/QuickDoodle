@@ -8,6 +8,8 @@ export const RAINBOW = ["#d95f5f", "#c8701c", "#a68512", "#4f9a55", "#3a88c4", "
 // The AI pen: true = rainbow, a colour string = that colour, anything else = the coral marker.
 export const aiColour = (pen, i) => (pen === true ? RAINBOW[i % RAINBOW.length] : typeof pen === "string" ? pen : MARKER);
 
+// True in the online version, where the server hides Type an idea.
+export const HIDE_IDEA = document.getElementById("root").hasAttribute("data-hide-idea");
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const countPoints = (strokes) => strokes.reduce((sum, [xs]) => sum + xs.length, 0);
 

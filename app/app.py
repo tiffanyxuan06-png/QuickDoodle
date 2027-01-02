@@ -3,11 +3,13 @@
 Run from the project folder:  python -m app.app
 Then open http://127.0.0.1:5000
 """
+import io
 import json
 import math
+import os
 
 import torch
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Request, abort, jsonify, render_template, request
 
 from src.classifier import load_classifier
 from src.config import CANVAS_SIZE, CATEGORIES, WEIGHTS_DIR
@@ -119,15 +121,24 @@ def read_seed(data):
     return seed
 
 
+class MemoryRequest(Request):
+    """Keeps uploads in memory: Flask would put photos over 500 KB in a temporary file."""
+
+    def _get_file_stream(self, *args, **kwargs):
+        return io.BytesIO()
+
+
 def create_app(completer=None):
     app = Flask(__name__)
+    app.request_class = MemoryRequest
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024     # photos are shrunk in the browser first
     load_env()
+    hide_idea = os.environ.get("HIDE_IDEA") == "1"         # the online version has no Type an idea
     completer = completer or DoodleCompleter()
 
     @app.get("/")
     def home():
-        return render_template("index.html", categories=CATEGORIES)
+        return render_template("index.html", categories=CATEGORIES, hide_idea=hide_idea)
 
     @app.get("/studio")
     def studio():
@@ -144,6 +155,8 @@ def create_app(completer=None):
 
     @app.post("/api/prompt")
     def prompt_doodle():
+        if hide_idea:
+            abort(404)
         data = request.get_json(silent=True)
         prompt = read_prompt(data)
         label = find_category(prompt)
