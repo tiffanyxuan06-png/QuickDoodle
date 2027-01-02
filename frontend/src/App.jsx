@@ -393,8 +393,9 @@ function Studio({ categories, mode, onMode }) {
 
   useGSAP(() => {                   // the notebook opens out of the hub card
     if (reducedMotion()) return;
-    gsap.from(".notebook", { scale: 0.8, rotation: -3, autoAlpha: 0, duration: 0.6, ease: "back.out(1.5)" });
-    gsap.from(".panel", { x: 40, autoAlpha: 0, duration: 0.5, delay: 0.15, ease: "power3.out" });
+    // scale and lift only: rotating a large canvas makes slower laptops redraw it every frame
+    gsap.from(".notebook", { y: 28, scale: 0.92, autoAlpha: 0, duration: 0.5, ease: "back.out(1.4)", force3D: true });
+    gsap.from(".panel", { x: 40, autoAlpha: 0, duration: 0.45, delay: 0.1, ease: "power3.out", force3D: true });
   }, { scope: studio });
 
   useEffect(() => { setMessage({ text: "" }); setColouring(false); setBorrowing(false); }, [mode]);
@@ -481,7 +482,7 @@ function Studio({ categories, mode, onMode }) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strokes: all }),
     });
     if (turn !== guessTurn.current) return;            // the drawing changed since
-    setMessage(body ? { text: guessLine(body), prob: body.prob, kind: body.prob < 0.5 ? "unsure" : undefined }
+    setMessage(body ? { text: guessLine(body), kind: body.prob < 0.5 ? "unsure" : undefined }
       : { text: "Keep going…", small: "a few more lines" });
   }
 
@@ -790,17 +791,25 @@ function Studio({ categories, mode, onMode }) {
   }
 
   const friend = { finish: <Hamster mood={mood} />, photo: <Rabbit out />, prompt: <Chick awake /> }[mode];
-  const bubbleProb = message.text ? message.prob : undefined;
 
   return (
     <div className={`scene mode-${mode} meadow faded`} ref={studio}>
+      <svg className="sparkles" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <path d="M84 250l9 18 20 3-15 13 4 20-18-10-18 10 4-20-15-13 20-3z" stroke="#8cc4ee" fill="#dcefff" />
+        <path d="M46 310l-12 8M60 318l-10 12" stroke="#8cc4ee" />
+        <path d="M1206 560l8 17 19 3-14 13 3 19-16-9-17 9 3-19-14-13 19-3z" stroke="#f6b73c" fill="#fff3c9" />
+        <path d="M1170 150c16-14 38-8 40 8 2 14-18 18-20 6-2-12 22-18 34-4" stroke="#a8d08d" />
+        <path d="M96 560c-8-16 10-30 24-20 14-10 32 4 24 20l-24 22z" stroke="#f4a5c9" fill="#fde4ef" />
+        <path d="M300 690c14-10 28-10 40 0s26 10 40 0" stroke="#f4a896" />
+        <path d="M1000 694c20-14 40 6 60-8s40 6 60-8" stroke="#8cc4ee" />
+        <path d="M1232 330l14 12M1228 352h20" stroke="#f9c74f" />
+      </svg>
       <main className="desk">
         <section className="notebook" aria-label="Notebook">
           <div className="friend">
             {friend}
-            <p className="bubble" role="status" key={`${bubble}|${bubbleSmall}|${bubbleProb}`}>
+            <p className="bubble" role="status" key={`${bubble}|${bubbleSmall}`}>
               {bubble}
-              {bubbleProb != null && <Stars prob={bubbleProb} />}
               {bubbleSmall && <small>{bubbleSmall}</small>}
             </p>
           </div>

@@ -1,17 +1,13 @@
-/* ===================================================== the meadow: sky, hills, and the faded copy behind each notebook */
-.meadow { position: relative; min-height: calc(100dvh - 2 * clamp(20px, 2.6vw, 36px)); }
-.meadow::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(60% 34% at 16% 104%, #b8dfa0 97%, transparent 100%),
-    radial-gradient(70% 30% at 86% 106%, #a6d68e 97%, transparent 100%),
-    radial-gradient(120% 26% at 50% 110%, #c9e8b3 97%, transparent 100%),
-    radial-gradient(14px 14px at 12% 86%, #f4a5c9 60%, transparent 65%),
-    radial-gradient(12px 12px at 80% 84%, #f9d976 60%, transparent 65%),
-    radial-gradient(12px 12px at 46% 92%, #fff 60%, transparent 65%),
-    linear-gradient(#e3f2fb, var(--cream) 72%);
+/* ===================================================== the studio background */
+.meadow {                        /* the studio: centred in the window */
+  position: relative; display: grid; align-content: center;
+  min-height: calc(100dvh - 2 * clamp(20px, 2.6vw, 36px));
+  padding-bottom: clamp(0px, 10vh - 40px, 80px);   /* a touch above the middle on tall windows */
 }
-.meadow.faded::before { opacity: .5; }
+.meadow::before {                /* the same pencil-dot cream paper as the hub */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: #fbf4e8 radial-gradient(rgba(150, 120, 90, .08) 1px, transparent 1.4px) 0 0 / 14px 14px;
+}
 
 /* ------------------------------------------------------------------ the hub: cream sketch paper */
 .hub {
@@ -20,10 +16,12 @@
   grid-template-columns: minmax(0, 1fr) 280px;
   grid-template-areas: "title title" "stands fridge";
   align-items: end;
+  align-content: center;           /* the title and cards sit in the middle of the window, not at the top */
   gap: 56px 36px;
   max-width: 1240px;
+  min-height: calc(100dvh - 2 * clamp(20px, 2.6vw, 36px));
   margin: 0 auto;
-  padding: 8px 0 72px;             /* room for the grown-ups button below */
+  padding: 24px 0 clamp(72px, 16vh, 190px);   /* sits a little above the middle, where the eye expects it; also room for the grown-ups button */
 }
 .hub::before {                    /* faint pencil-dot paper */
   content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
@@ -43,7 +41,7 @@
 .card {
   position: relative; z-index: 1;
   display: grid; justify-items: center; gap: 8px;
-  width: clamp(200px, 19vw, 268px); padding: 26px 16px 24px;
+  width: clamp(236px, 19vw, 268px); padding: 26px 14px 24px;   /* wide enough that "Photo to doodle" never pokes out */
   border: 3px solid #e8dac6; border-radius: 30px;
   background: #fffdf8;
   box-shadow: 0 10px 0 #efe3d1, 0 18px 30px -18px rgba(74, 58, 48, .35);
@@ -86,7 +84,7 @@
 .big-look { position: fixed; inset: 0; margin: auto; z-index: 30; }
 .big-look img { display: block; width: min(440px, 70vw); aspect-ratio: 1; object-fit: contain; }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {     /* the fridge moves under the cards before the cards get squeezed */
   .hub { grid-template-columns: 1fr; grid-template-areas: "title" "stands" "fridge"; padding-top: 70px; }
   .stands { flex-wrap: wrap; }
     .fridge { min-height: 0; }

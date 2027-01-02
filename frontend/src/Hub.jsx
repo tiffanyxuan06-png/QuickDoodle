@@ -23,7 +23,7 @@ export default function Hub({ onOpen }) {
   const [fridge, setFridge] = useState(loadFridge);
   const [looking, setLooking] = useState(null);       // the fridge drawing shown big
   const { contextSafe } = useGSAP(() => {
-    if (reducedMotion()) return;
+    if (reducedMotion() || "revealing" in document.documentElement.dataset) return;
     gsap.from([".hub-title", ".sparkles"], { y: 12, autoAlpha: 0, duration: 0.45, stagger: 0.08, ease: "power2.out" });
     gsap.from(".stand", { y: 60, autoAlpha: 0, duration: 0.7, stagger: 0.1, ease: "back.out(1.5)" });
     gsap.from(".fridge", { x: 40, autoAlpha: 0, duration: 0.6, delay: 0.25, ease: "power3.out" });

@@ -1,5 +1,5 @@
 /* ===================================================== a mode scene: notebook | panel */
-:root { --nb: min(600px, 100dvh - 190px, 100vw - 480px); }
+:root { --nb: min(760px, 100dvh - 190px, 100vw - 480px); }   /* grows with tall windows so the top never looks empty */
 
 .topbar { position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .topbar > * { pointer-events: auto; }
@@ -15,8 +15,8 @@
 .round[aria-pressed="false"] { color: #8a8378; }
 .logo { padding: 4px 10px; font: 600 22px "Fredoka", sans-serif; }
 
-.scene { animation: scene-in .45s ease-out; }
-@keyframes scene-in { from { opacity: 0; scale: .97; } }
+.scene { animation: scene-in .3s ease-out; }
+@keyframes scene-in { from { opacity: 0; } }   /* fade only: scaling the whole page with its big canvases stutters on slower laptops */
 .desk {
   display: grid;
   grid-template-columns: var(--nb) minmax(300px, 340px);
@@ -343,5 +343,11 @@ dialog.about .eraser { flex: 1; }
   .panel { height: auto; perspective: none; }
   .face { position: relative; transform: none !important; }
   .panel[data-flipped] .front, .panel:not([data-flipped]) .back { display: none; }
-  .meadow.faded::before { display: none; }
+}
+@media (max-width: 600px) {
+  .stickers { gap: 6px; }                               /* the three photo steps fit a small phone */
+  .stickers li { gap: 5px; min-height: 38px; padding: 3px 10px 3px 4px; font-size: 14px; }
+  .stickers b { width: 26px; height: 26px; }
+  .desk { padding-top: 190px; }                         /* the bubble wraps on phones; keep it clear of the home and sound buttons */
+  .bubble { font-size: 17px; }
 }

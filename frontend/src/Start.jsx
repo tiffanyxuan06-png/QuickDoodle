@@ -43,7 +43,10 @@ export default function Start({ onStart }) {
   const reveal = (box) => {
     play("swirl");
     if (!document.startViewTransition) return onStart();
+    // the reveal is the hub's entrance, so the hub skips its own (two at once stutter on slower laptops)
+    document.documentElement.dataset.revealing = "";
     const swap = document.startViewTransition(() => flushSync(onStart));
+    swap.finished.finally(() => delete document.documentElement.dataset.revealing);
     swap.ready.then(() => document.documentElement.animate(
       { clipPath: [around(box), "inset(0px 0px 0px 0px round 0px)"] },
       { duration: 650, easing: "cubic-bezier(0.77, 0, 0.175, 1)", pseudoElement: "::view-transition-new(root)" },
@@ -63,6 +66,7 @@ export default function Start({ onStart }) {
       return;
     }
     const reach = Math.min(innerWidth, innerHeight) * 0.36;
+    const box = button.getBoundingClientRect();
     const bits = gsap.utils.toArray(".burst svg");
     const tl = gsap.timeline({ onComplete: () => reveal(button.getBoundingClientRect()) });
     timeline.current = tl;
@@ -70,7 +74,9 @@ export default function Start({ onStart }) {
       .to(button, { scale: 0.92, boxShadow: PRESSED, duration: 0.12, ease: "power2.out" })
       .to(button, { scale: 1, boxShadow: IDLE, duration: 0.45, ease: "back.out(2.2)" })
       .to(".start .rabbit", { y: -16, duration: 0.18, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05)
-      .to(".start-copy", { autoAlpha: 0, y: -12, duration: 0.3, ease: "power2.in" }, 0.15);
+      .to(".start-copy", { autoAlpha: 0, y: -12, duration: 0.3, ease: "power2.in" }, 0.15)
+      // with the words gone the button would sit low, so it glides to the middle of the window
+      .to(".launch", { y: innerHeight / 2 - (box.top + box.height / 2), duration: 0.5, ease: "power2.inOut" }, 0.15);
     bits.forEach((bit, i) => {
       const angle = (i / bits.length) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.16 : -0.08);
       const far = reach * (i % 2 ? 0.8 : 1);

@@ -41,6 +41,11 @@ def test_home_page(client):
     assert "dist/app.js" in page and all(category in page for category in CATEGORIES)
     assert b"Finish it!" in client.get("/static/dist/app.js").data
     assert client.get("/static/dist/app.css").status_code == 200
+    # installable as an app: the page links a manifest whose icons all exist
+    assert "pwa/manifest.webmanifest" in page
+    manifest = client.get("/static/pwa/manifest.webmanifest").get_json(force=True)
+    assert manifest["display"] == "standalone"
+    assert all(client.get(icon["src"]).status_code == 200 for icon in manifest["icons"])
 
 
 def test_every_starter_doodle_is_recognised(client):

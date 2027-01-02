@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Doodle Studio</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#fbf4e8">
+  <link rel="manifest" href="{{ url_for('static', filename='pwa/manifest.webmanifest') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='pwa/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='pwa/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='dist/app.css') }}">
   <script type="module" src="{{ url_for('static', filename='dist/app.js') }}"></script>
 </head>
