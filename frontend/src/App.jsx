@@ -870,11 +870,11 @@ function Studio({ categories, mode, onMode }) {
 
 // ---------------------------------------------------------------------- page
 
-function TopBar({ home, onHome, muted, onMute }) {
+function TopBar({ home, onHome, onStart, muted, onMute }) {
   return (
     <div className="topbar">
       {home ? <button type="button" className="round" aria-label="Home" title="Home" onClick={onHome}><HomeIcon /></button>
-        : <span className="logo">Doodle Studio</span>}
+        : <button type="button" className="logo" aria-label="Back to start page" onClick={onStart}>Doodle Studio</button>}
       <button type="button" className="round" aria-label="Sound" aria-pressed={!muted} title={muted ? "Sound is off" : "Sound is on"}
         onClick={onMute}>{muted ? <MuteIcon /> : <SoundIcon />}</button>
     </div>
@@ -916,7 +916,7 @@ export default function App({ categories }) {
 
   if (scene === "start") return <Start onStart={() => go("hub")} />;
   return <>
-    <TopBar home={scene !== "hub"} onHome={() => go("hub")} muted={muted} onMute={toggleMute} />
+    <TopBar home={scene !== "hub"} onHome={() => go("hub")} onStart={() => go("start")} muted={muted} onMute={toggleMute} />
     {scene === "hub" ? <Hub onOpen={go} /> : <Studio categories={categories} mode={scene} onMode={(m) => go(m, true)} />}
   </>;
 }
