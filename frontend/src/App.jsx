@@ -4,34 +4,52 @@ import { useEffect, useRef, useState } from "react";
 
 import { CRAYONS, fill } from "./colouring";
 import Doodle from "./Doodle";
-import { Hamster, Paws, Rabbit, RabbitPaws } from "./Friends";
+import burst from "./burst.json";
+import { Chick, Hamster, Rabbit } from "./Friends";
+import Hub from "./Hub";
 import {
-  BorrowIcon, ClearIcon, CrayonIcon, EraserIcon, FillIcon, IdeaIcon, PaletteIcon, PencilIcon, PhotoIcon, UndoIcon, UploadIcon,
+  BorrowIcon, ClearIcon, CrayonIcon, DownloadIcon, EraserIcon, FillIcon, HomeIcon, MuteIcon, PaletteIcon, PencilIcon,
+  SoundIcon, StarIcon, UndoIcon, UploadIcon,
 } from "./Icons";
+import { addToFridge, isMuted, play, setMuted, stars } from "./kit";
 import Start from "./Start";
 import starters from "./starters.json";
-import { PENS, SIZE, countPoints, downloadPng, drawDoodle, reducedMotion } from "./strokes";
+import {
+  MARKER, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
+} from "./strokes";
 
 const NO_LINES = [];
 const OFFLINE = "The app is not answering. Check that it is still running, then try again.";
 const MODES = [
-  { id: "finish", label: "Finish my half", icon: PencilIcon,
-    title: "Draw half a doodle.", intro: "Stop about halfway. The AI imagines three ways to finish it." },
-  { id: "photo", label: "Photo to doodle", icon: PhotoIcon,
-    title: "Turn a photo into a doodle.", intro: "Three small steps. Doodles and most styles stay on this computer." },
-  { id: "prompt", label: "Type an idea", icon: IdeaIcon,
-    title: "Type an idea.", intro: "The AI draws it line by line. If it is one of our nine things, our own model draws one too." },
+  { id: "finish", label: "Finish my half" },
+  { id: "photo", label: "Photo to doodle" },
+  { id: "prompt", label: "Type an idea" },
 ];
 const LOCAL_STYLES = ["pencil", "watercolour", "pop art", "crayon", "pixel art"];
 const STYLES = [...LOCAL_STYLES, "anime"];
-const IDEAS = ["a rocket to the moon", "a robot waving", "a birthday cake", "a cat in a party hat"];
+// Picture cards for Type an idea. Cat, fish and flower are our own model's doodles, so those work offline too.
+const IDEA_CARDS = [
+  { prompt: "a rocket", label: "Rocket", strokes: [[[128, 160, 160, 128, 96, 96, 128], [30, 80, 180, 200, 180, 80, 30]],
+    [[96, 66, 96], [140, 200, 180]], [[160, 190, 160], [140, 200, 180]], [[116, 140, 140, 116, 116], [92, 92, 116, 116, 92]],
+    [[112, 128, 144], [206, 240, 206]]] },
+  { prompt: "a robot", label: "Robot", strokes: [[[80, 176, 176, 80, 80], [60, 60, 130, 130, 60]], [[104], [90]], [[152], [90]],
+    [[106, 150], [112, 112]], [[128, 128], [60, 34]], [[90, 166, 166, 90, 90], [140, 140, 222, 222, 140]],
+    [[90, 58], [160, 196]], [[166, 198], [160, 124]]] },
+  { prompt: "a birthday cake", label: "Cake", strokes: [[[60, 196, 196, 60, 60], [140, 140, 212, 212, 140]],
+    [[82, 174, 174, 82, 82], [100, 100, 140, 140, 100]], [[128, 128], [100, 66]], [[128, 119, 128, 137, 128], [64, 52, 38, 52, 64]],
+    [[60, 90, 120, 150, 180, 196], [162, 172, 160, 172, 160, 168]]] },
+  { prompt: "a cat in a party hat", label: "Cat in a hat", strokes: burst.cat },
+  { prompt: "a fish", label: "Fish", strokes: burst.fish },
+  { prompt: "a flower", label: "Flower", strokes: burst.flower },
+];
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 const aOrAn = (word) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
-function modeFromAddress() {
-  if (!location.pathname.endsWith("/studio")) return null;
+// "/" is the start page, "/studio" the meadow hub and "/studio?mode=…" one of the three notebooks.
+function sceneFromAddress() {
+  if (!location.pathname.endsWith("/studio")) return "start";
   const mode = new URLSearchParams(location.search).get("mode");
-  return MODES.some((m) => m.id === mode) ? mode : "finish";
+  return MODES.some((m) => m.id === mode) ? mode : "hub";
 }
 
 async function ask(url, options) {
@@ -67,26 +85,49 @@ function photoForm(blob, fields) {
   return form;
 }
 
-function sureness(prob) {
-  const percent = Math.round(prob * 100);
-  if (percent < 1) return "under 1% sure";
-  return percent > 99 ? "over 99% sure" : `${percent}% sure`;
+// What the hamster says about a live guess. How sure it is shows as stars.
+function guessLine({ category, prob }) {
+  if (prob < 0.5) return `Hmm… is it ${aOrAn(category)}?`;
+  return prob < 0.8 ? `Is it ${aOrAn(category)}?` : `It's ${aOrAn(category)}!`;
 }
 
-// What the hamster says about a live guess.
-function guessLine({ category, prob }) {
-  if (prob < 0.4) return `Hmm… ${aOrAn(category)}?`;
-  return prob < 0.8 ? `Maybe ${aOrAn(category)}?` : `I think it's ${aOrAn(category)}!`;
+function Stars({ prob }) {
+  const count = stars(prob);
+  const percent = Math.min(99, Math.max(1, Math.round(prob * 100)));
+  return (
+    <span className="stars" role="img" aria-label={`${count} of 3 stars, ${percent}% sure`}>
+      {"\u2605".repeat(count)}<span className="off">{"\u2605".repeat(3 - count)}</span><small>{percent}%</small>
+    </span>
+  );
+}
+
+// A photo or picture made smaller, as a JPEG data address, so the fridge fits in the browser's storage.
+function shrinkImage(source, longest = 360) {
+  return new Promise((done) => {
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(1, longest / Math.max(image.width, image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      done(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    image.src = source;
+  });
 }
 
 // ------------------------------------------------------------------ drawing
 
-function Pad({ lines: canvas, strokes, aiStrokes, rainbow, locked, onStart, onStroke, label }) {
+function Pad({ lines: canvas, strokes, aiStrokes, rainbow, ink, thick, locked, onStart, onStroke, label }) {
   const live = useRef(null);         // the stroke being drawn now
 
   function paint(aiPoints) {
     const all = live.current ? [...strokes, live.current.stroke] : strokes;
-    drawDoodle(canvas.current.getContext("2d"), all, aiStrokes, aiPoints, rainbow);
+    drawDoodle(canvas.current.getContext("2d"), all, aiStrokes, aiPoints, rainbow, thick, ink);
   }
 
   // An invisible pencil draws the AI's lines point by point, in the order they were made.
@@ -102,7 +143,7 @@ function Pad({ lines: canvas, strokes, aiStrokes, rainbow, locked, onStart, onSt
       points: total, duration: gsap.utils.clamp(1.2, 4.5, total * 0.06), delay: 0.3, ease: "sine.inOut",
       onUpdate: () => paint(drawn.points),
     });
-  }, { dependencies: [strokes, aiStrokes, rainbow], revertOnUpdate: true });
+  }, { dependencies: [strokes, aiStrokes, rainbow, ink, thick], revertOnUpdate: true });
 
   function position(event) {
     const box = canvas.current.getBoundingClientRect();
@@ -192,12 +233,12 @@ function ColourLayer({ canvas, lines, active, tool, crayon, onBefore, onMiss }) 
 
 // ------------------------------------------------------------------ results
 
-function Picture({ strokes, aiStrokes, rainbow, name, note, selected, onSelect }) {
+function Picture({ strokes, aiStrokes, rainbow, ink, name, note, prob, selected, onSelect }) {
   return (
     <button type="button" className="picture" aria-pressed={selected} onClick={onSelect}>
-      <Doodle strokes={strokes} aiStrokes={aiStrokes} rainbow={rainbow} />
+      <Doodle strokes={strokes} aiStrokes={aiStrokes} rainbow={rainbow} ink={ink} />
       <span className="name">{name}</span>
-      <span className="sure">{note}</span>
+      {prob == null ? <span className="sure">{note}</span> : <Stars prob={prob} />}
     </button>
   );
 }
@@ -216,21 +257,48 @@ function Compare({ before, after, style }) {
   );
 }
 
-// The colour the AI draws its lines in: rainbow, or one colour from the palette.
-function PenPalette({ pen, onPick }) {
+// Drag along the rainbow to pick your pen colour; the far left is the dark ink.
+const HUES = [[0, "dark ink"], [20, "red"], [45, "orange"], [70, "yellow"], [160, "green"], [200, "teal"], [250, "blue"], [290, "purple"], [340, "pink"], [361, "red"]];
+function PenColour({ label, hue, onPick }) {
+  const name = HUES.find(([end]) => hue <= end)[1];
   return (
-    <div className="pens" role="group" aria-labelledby="pens-title">
-      <span id="pens-title">AI pen</span>
+    <label className="pen-colour" style={{ "--ink": inkFor(hue) }}>
+      <span>{label}</span>
+      <input type="range" min="0" max="360" step="1" value={hue} aria-valuetext={name}
+        onChange={(e) => onPick(Number(e.target.value))} />
+    </label>
+  );
+}
+
+// One grid of colour dots: the crayons while colouring.
+function ColourGrid({ label, colours, value, onPick }) {
+  return (
+    <fieldset className="colour-grid">
+      <legend>{label}</legend>
       <ul>
-        {[["Rainbow", true], ...PENS].map(([name, value]) => (
+        {colours.map(([name, hex]) => (
           <li key={name}>
-            <button type="button" aria-label={`${name} lines`} title={name} aria-pressed={pen === value}
-              className={value === true ? "rainbow" : undefined} style={value === true ? undefined : { "--pen": value }}
-              onClick={() => onPick(value)} />
+            <button type="button" aria-label={name} title={name} aria-pressed={value === hex} style={{ "--dot": hex }}
+              onClick={() => onPick(hex)} />
           </li>
         ))}
       </ul>
-    </div>
+    </fieldset>
+  );
+}
+
+const THICKNESS = [["Thin", 0.6], ["Medium", 1], ["Thick", 1.7]];
+
+function Thickness({ value, onPick }) {
+  return (
+    <fieldset className="thickness">
+      <legend>Line size</legend>
+      {THICKNESS.map(([name, size]) => (
+        <button key={name} type="button" aria-label={`${name} lines`} aria-pressed={value === size} onClick={() => onPick(size)}>
+          <span style={{ height: `${size * 6}px` }} />
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
@@ -240,37 +308,16 @@ function Tool({ icon: Icon, label, pressed, ...props }) {
   );
 }
 
-// ---------------------------------------------------------------- the studio
+// ---------------------------------------------------------------- the notebook
 
-function Tabs({ mode, onChange }) {
-  const list = useRef(null);
-  function keys(event) {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (!step) return;
-    const next = MODES[(MODES.findIndex((m) => m.id === mode) + step + MODES.length) % MODES.length].id;
-    onChange(next);
-    list.current.querySelector(`#tab-${next}`).focus();
-  }
-  return (
-    <div className="tabs" role="tablist" aria-label="What would you like to make?" ref={list} onKeyDown={keys}>
-      {MODES.map(({ id, label, icon: Icon }) => (
-        <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={mode === id}
-          aria-controls="studio-panel" tabIndex={mode === id ? 0 : -1} onClick={() => onChange(id)}>
-          <Icon />{label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Studio({ categories, mode, onMode, onHome }) {
+function Studio({ categories, mode, onMode }) {
   const [strokes, setStrokes] = useState([]);
   const [result, setResult] = useState(null);      // the three endings
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: "" });
   const [drawing, setDrawing] = useState(false);
-  const [pen, setPen] = useState(true);        // the AI pen: true = rainbow, or a colour
+  const [hue, setHue] = useState(0);           // the user's pen colour on the rainbow slider; the AI always draws in coral
   const [borrowing, setBorrowing] = useState(false);
   const [photo, setPhoto] = useState(null);         // { blob, small, src }
   const [detail, setDetail] = useState(5);
@@ -284,23 +331,26 @@ function Studio({ categories, mode, onMode, onHome }) {
   const [colouring, setColouring] = useState(false);
   const [tool, setTool] = useState("fill");
   const [crayon, setCrayon] = useState(CRAYONS[0][1]);
+  const [thick, setThick] = useState(1);
+  const [toolsOpen, setToolsOpen] = useState(false);   // the panel turned back to the tools after a result
+  const [stamp, setStamp] = useState(false);           // "Ta-da! On the fridge!"
   const lines = useRef(null);
   const colours = useRef(null);
   const history = useRef([]);          // colour snapshots for Undo
   const guessTurn = useRef(0);         // only the newest live guess is shown
   const fileInput = useRef(null);
-  const about = useRef(null);
+  const animeCheck = useRef(null);
   const studio = useRef(null);
-  const current = MODES.find((m) => m.id === mode);
   const choice = result?.choices[selected];
 
-  useGSAP(() => {                   // the paper settles in after the start page
+  useGSAP(() => {                   // the notebook opens out of the hub card
     if (reducedMotion()) return;
-    gsap.from(".paper", { scale: 0.86, rotation: -3, autoAlpha: 0, duration: 0.8, ease: "back.out(1.6)" });
-    gsap.from(".topbar, .head, .rail, .results", { y: 18, autoAlpha: 0, duration: 0.6, stagger: 0.06, ease: "power3.out", delay: 0.1 });
+    gsap.from(".notebook", { scale: 0.8, rotation: -3, autoAlpha: 0, duration: 0.6, ease: "back.out(1.5)" });
+    gsap.from(".panel", { x: 40, autoAlpha: 0, duration: 0.5, delay: 0.15, ease: "power3.out" });
   }, { scope: studio });
 
   useEffect(() => { setMessage({ text: "" }); setColouring(false); setBorrowing(false); }, [mode]);
+  useEffect(() => setToolsOpen(false), [result, photoLines, drawn]);    // new results turn the panel over
 
   // What the paper shows in each mode.
   const promptLines = drawn ? (pick === "ours" ? drawn.our_strokes : drawn.ai_strokes) ?? NO_LINES : NO_LINES;
@@ -309,13 +359,16 @@ function Studio({ categories, mode, onMode, onHome }) {
   const empty = mode === "finish" ? !strokes.length && !drawing : !paperAi.length;
   const step = !photo ? 1 : photoLines.length ? 3 : 2;
   const showStyle = mode === "photo" && Boolean(styled) && !colouring;
-  const hints = { finish: "draw here", photo: "", prompt: "your idea appears here" };
+  const hints = { finish: "draw here", photo: "", prompt: "your picture appears here" };
   const tips = {
-    finish: empty ? ["Draw anything!", "I'll guess while you draw"] : ["Lovely!", "Stop about halfway, then press Complete"],
-    photo: [["Got a photo?", "Step 1 of 3 · drop it on the paper"], ["Nice photo!", "Step 2 · choose the detail"],
-      ["Here's your doodle!", "Step 3 · pick a style or colour it in"]][step - 1],
-    prompt: ["What should I draw?", "Describe something simple"],
+    finish: empty ? ["Draw half of something!", "I'll guess while you draw, then finish it"]
+      : ["Lovely!", "Stop about halfway, then press Finish it!"],
+    photo: [["Show me a photo!", "I'll turn it into a doodle"], ["Nice photo!", "Slide for more or fewer lines"],
+      ["Here's your doodle!", "Pick a style or colour it in"]][step - 1],
+    prompt: ["Tell me what to draw!", "Tap a picture card or type your own idea"],
   };
+  const hasResults = { finish: Boolean(result) || busy, photo: step === 3, prompt: Boolean(drawn) || busy }[mode];
+  const flipped = hasResults && !toolsOpen && !colouring;
   const [bubble, bubbleSmall] = colouring && !message.text
     ? ["Colouring time!", "Pick a colour, then tap inside a shape"]
     : message.text ? [message.text, message.small] : tips[mode];
@@ -339,9 +392,27 @@ function Studio({ categories, mode, onMode, onHome }) {
     if (before) colours.current.getContext("2d").putImageData(before, 0, 0);
   }
 
-  function savePicture() {
+  const ink = inkFor(hue);
+  const aiPen = mode === "photo" ? ink : MARKER;      // a photo doodle is the user's own, so it takes their colour
+  const picture = (size) => pictureCanvas(paperStrokes, paperAi, aiPen, colours.current, thick, size, ink);
+
+  async function saveToFridge() {
+    addToFridge(showStyle ? await shrinkImage(styled.image) : await shrinkImage(picture(360).toDataURL("image/png")));
+    play("tada");
+    setStamp(true);
+    setTimeout(() => setStamp(false), 1600);
+  }
+
+  function download() {
+    if (showStyle) return downloadUrl(styled.image, `doodle-studio-${styled.style.replace(" ", "-")}.png`);
     const names = { finish: choice?.category ?? "drawing", photo: "photo", prompt: idea.slice(0, 30) || "idea" };
-    downloadPng(paperStrokes, { category: names[mode], ai_strokes: paperAi }, pen, colours.current);
+    downloadPng(picture(1024), names[mode]);
+  }
+
+  function startColouring() {
+    setColouring(true);
+    setBorrowing(false);
+    setMessage({ text: "" });
   }
 
   const oops = (text) => setMessage({ text: "Oops!", small: text, kind: "oops" });
@@ -362,7 +433,7 @@ function Studio({ categories, mode, onMode, onHome }) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strokes: all }),
     });
     if (turn !== guessTurn.current) return;            // the drawing changed since
-    setMessage(body ? { text: guessLine(body), small: sureness(body.prob), kind: body.prob < 0.4 ? "unsure" : undefined }
+    setMessage(body ? { text: guessLine(body), prob: body.prob, kind: body.prob < 0.5 ? "unsure" : undefined }
       : { text: "Keep going…", small: "a few more lines" });
   }
 
@@ -392,6 +463,7 @@ function Studio({ categories, mode, onMode, onHome }) {
     if (body) {
       setSelected(0);
       setResult(body);
+      play("tada");
       setMessage(body.unsure
         ? { text: "I'm not sure…", small: "these are guesses · a few more lines may help", kind: "unsure" }
         : { text: `Ta-da! ${capital(aOrAn(body.choices[0].category))}!`, small: "pick the ending you like" });
@@ -434,14 +506,16 @@ function Studio({ categories, mode, onMode, onHome }) {
     setBusy(false);
     if (!body) return oops(error);
     setPhotoLines(body.strokes);
+    play("pop");
     setStyled(null);
     setMessage({ text: "" });
   }
 
-  async function artStyle(style) {
+  async function artStyle(style, asked = false) {
     if (busy) return;
     setColouring(false);
     if (style === null) return setStyled(null);
+    if (style === "anime" && !asked) return animeCheck.current.showModal();   // the photo would leave the computer
     setBusy(true);
     setMessage({ text: `Painting it as ${style}…`, small: style === "anime" ? "the online AI takes a few seconds" : "" });
     const { body, error } = await ask("api/style", { method: "POST", body: photoForm(photo.blob, { style }) });
@@ -472,135 +546,234 @@ function Studio({ categories, mode, onMode, onHome }) {
     setBusy(false);
     if (!body) return oops(error);
     setDrawn(body);
+    play("tada");
     setPick(body.ai_strokes ? "ai" : "ours");
     setMessage(body.ai_problem
       ? { text: "Our model drew this one", small: body.ai_problem, kind: "unsure" }
       : { text: body.our_strokes ? "Two artists, one idea!" : "Ta-da!", small: body.our_strokes ? "tap a picture to see it big" : "" });
   }
 
-  // ---- the tool rail
-  function rail() {
+
+  // ---- the panel, tools side
+  const saveRow = (
+    <div className="save-row">
+      <button type="button" className="eraser main-action" disabled={busy || empty} onClick={saveToFridge}>Save to my fridge</button>
+      <button type="button" className="eraser icon-button" aria-label="Download the picture" title="Download"
+        disabled={busy || empty} onClick={download}><DownloadIcon /></button>
+    </div>
+  );
+  const backTo = (label) => (
+    <button type="button" className="eraser back-to" onClick={() => setToolsOpen(false)}>{label}</button>
+  );
+  const penGrid = <PenColour label="Your pen colour" hue={hue} onPick={setHue} />;
+
+  function tools() {
     if (colouring) {
-      return [["fill", "Fill", FillIcon], ["crayon", "Crayon", CrayonIcon], ["eraser", "Eraser", EraserIcon]].map(([id, label, icon]) => (
-        <Tool key={id} icon={icon} label={label} pressed={tool === id} onClick={() => setTool(id)} />
-      ));
-    }
-    if (mode === "finish") {
       return <>
-        <Tool icon={PencilIcon} label="Draw" pressed={!borrowing} onClick={() => setBorrowing(false)} />
-        <Tool icon={BorrowIcon} label="Borrow" pressed={borrowing} aria-expanded={borrowing} aria-controls="borrow"
-          disabled={busy} onClick={() => setBorrowing(!borrowing)} />
-        <hr />
-        <Tool icon={UndoIcon} label="Undo" disabled={busy || !strokes.length} onClick={() => reset(strokes.slice(0, -1))} />
-        <Tool icon={ClearIcon} label="Clear" disabled={busy || !strokes.length} onClick={() => reset([])} />
+        <h2>Colour it in</h2>
+        <div className="tool-row">
+          {[["fill", "Fill", FillIcon], ["crayon", "Crayon", CrayonIcon], ["eraser", "Eraser", EraserIcon]].map(([id, label, icon]) => (
+            <Tool key={id} icon={icon} label={label} pressed={tool === id} onClick={() => setTool(id)} />
+          ))}
+        </div>
+        <ColourGrid label="Crayons" colours={CRAYONS} value={crayon}
+          onPick={(hex) => { setCrayon(hex); if (tool === "eraser") setTool("fill"); }} />
+        <div className="tool-row">
+          <Tool icon={UndoIcon} label="Undo" onClick={undoColour} />
+        </div>
+        {saveRow}
+        <button type="button" className="eraser main-action big" onClick={() => setColouring(false)}>Done</button>
       </>;
     }
-    if (mode === "photo" && photo) {
-      return <Tool icon={UploadIcon} label="New photo" disabled={busy} onClick={() => fileInput.current.click()} />;
-    }
-    return null;
-  }
-
-  // ---- the row under the paper
-  function actions() {
-    const colourIt = (
-      <button type="button" className="eraser colour-it" disabled={busy || empty || showStyle}
-        onClick={() => { setColouring(true); setBorrowing(false); setMessage({ text: "" }); }}>
-        <PaletteIcon />Colour it in
-      </button>
-    );
     if (mode === "finish") {
       return <>
-        <button type="button" className="eraser main-action" aria-disabled={busy} onClick={complete}>Complete my doodle</button>
-        {colourIt}
+        <h2>Your tools</h2>
+        {!borrowing && penGrid}
+        {!borrowing && <Thickness value={thick} onPick={setThick} />}
+        <div className="tool-row">
+          <Tool icon={UndoIcon} label="Undo" disabled={busy || !strokes.length} onClick={() => reset(strokes.slice(0, -1))} />
+          <Tool icon={ClearIcon} label="Clear" disabled={busy || !strokes.length} onClick={() => reset([])} />
+          <Tool icon={BorrowIcon} label="Need an idea?" pressed={borrowing} aria-expanded={borrowing} aria-controls="borrow"
+            disabled={busy} onClick={() => setBorrowing(!borrowing)} />
+        </div>
+        {borrowing && (
+          <div className="borrow" id="borrow" role="group" aria-labelledby="borrow-title"
+            onKeyDown={(e) => e.key === "Escape" && setBorrowing(false)}>
+            <h3 id="borrow-title">Start with half a doodle</h3>
+            <ul>
+              {categories.map((category) => (
+                <li key={category}>
+                  <button type="button" disabled={busy} onClick={() => pickStarter(category)}>
+                    <Doodle strokes={starters[category]} />{category}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {result && backTo("See my endings")}
+        <button type="button" className="eraser main-action big" aria-disabled={busy} onClick={complete}>
+          <StarIcon />Finish it!
+        </button>
       </>;
     }
     if (mode === "photo") {
-      if (step === 1) return null;
+      if (step === 1) {
+        return <>
+          <h2>Step 1: pick a photo</h2>
+          <p className="note">A clear photo of one thing works best. It stays on this computer.</p>
+          <button type="button" className="eraser main-action big" disabled={busy} onClick={() => fileInput.current.click()}>
+            <UploadIcon />Choose a photo
+          </button>
+        </>;
+      }
       return <>
+        <h2>{step === 2 ? "Step 2: make a doodle" : "Change the doodle"}</h2>
         <label className="slider">
-          <span>Detail <output>{detail}</output></span>
+          <span>Lines <output>{detail}</output></span>
           <input type="range" min="1" max="10" step="1" value={detail} onChange={(e) => setDetail(Number(e.target.value))} />
           <span className="ends" aria-hidden="true"><span>simple</span><span>detailed</span></span>
         </label>
-        <button type="button" className={step === 2 ? "eraser main-action" : "eraser"} aria-disabled={busy} onClick={photoToDoodle}>
-          {step === 2 ? "Turn into doodle" : "Trace again"}
+        <PenColour label="Line colour" hue={hue} onPick={setHue} />
+        <div className="tool-row">
+          <Tool icon={UploadIcon} label="New photo" disabled={busy} onClick={() => fileInput.current.click()} />
+        </div>
+        {step === 3 && backTo("See the styles")}
+        <button type="button" className="eraser main-action big" aria-disabled={busy} onClick={photoToDoodle}>
+          {step === 2 ? "Make a doodle!" : "Trace again"}
         </button>
-        {step === 3 && !showStyle && colourIt}
-        {step === 3 && !showStyle && <button type="button" className="eraser" disabled={busy} onClick={finishPhoto}>Finish it in Draw mode</button>}
-        {showStyle && <a className="eraser" href={styled.image} download={`doodle-studio-${styled.style.replace(" ", "-")}.png`}>Save picture</a>}
       </>;
     }
-    return (
+    return <>
+      <h2>What should I draw?</h2>
+      <ul className="idea-cards">
+        {IDEA_CARDS.map(({ prompt, label, strokes: lines }) => (
+          <li key={label}>
+            <button type="button" className="idea-card" disabled={busy} onClick={() => drawIdea(prompt)}>
+              <Doodle aiStrokes={lines} rainbow={aiPen} />
+              <span>{label}</span>
+              {categories.some((c) => prompt.includes(c)) && <small className="offline">works offline</small>}
+            </button>
+          </li>
+        ))}
+      </ul>
       <form className="idea" onSubmit={(e) => { e.preventDefault(); drawIdea(); }}>
         <label className="idea-field">
-          <span>Your idea</span>
-          <input type="text" maxLength="200" value={idea} placeholder="a cat wearing a party hat"
+          <span>Type my own</span>
+          <input type="text" maxLength="200" value={idea} placeholder="a dog on a skateboard"
             onChange={(e) => setIdea(e.target.value)} />
         </label>
-        <button type="submit" className="eraser main-action" aria-disabled={busy}>{drawn ? "Draw again" : "Draw it"}</button>
+        <button type="submit" className="eraser main-action" aria-disabled={busy}>Draw it!</button>
       </form>
-    );
+      {penGrid}
+      {drawn && backTo("See the pictures")}
+    </>;
   }
 
+  // ---- the panel, results side
+  function results() {
+    const back = (
+      <button type="button" className="back-tab" onClick={() => setToolsOpen(true)}>&larr; Back to tools</button>
+    );
+    const colourIt = <Tool icon={PaletteIcon} label="Colour it in" disabled={busy || empty || showStyle} onClick={startColouring} />;
+    if (mode === "finish") {
+      return <>
+        {back}
+        <h2>Three endings</h2>
+        {[0, 1, 2].map((rank) => (result && !busy
+          ? <Picture key={`${result.seed}-${rank}`} strokes={strokes} aiStrokes={result.choices[rank].ai_strokes}
+              rainbow={aiPen} ink={ink} name={result.choices[rank].category} prob={result.choices[rank].prob}
+              selected={rank === selected} onSelect={() => setSelected(rank)} />
+          : <div key={rank} className="picture blank busy" />))}
+        <div className="tool-row">
+          {colourIt}
+          <Tool icon={UndoIcon} label="Try again" aria-disabled={busy} onClick={complete} />
+        </div>
+        {saveRow}
+      </>;
+    }
+    if (mode === "photo") {
+      return <>
+        {back}
+        <h2>Step 3: pick a style</h2>
+        <ul className="styles">
+          <li>
+            <button type="button" aria-pressed={!styled} onClick={() => artStyle(null)}>
+              <Doodle aiStrokes={photoLines} rainbow={aiPen} className="doodle thumb" />Doodle
+            </button>
+          </li>
+          {STYLES.map((style) => (
+            <li key={style}>
+              <button type="button" className={style === "anime" ? "anime" : undefined} aria-pressed={styled?.style === style}
+                aria-disabled={busy} onClick={() => artStyle(style)}>
+                {previews[style] || style === "anime"
+                  ? <img className="thumb" src={previews[style] ?? photo.src} alt="" />
+                  : <span className="thumb loading" />}
+                {capital(style)}
+                {style === "anime" && <small className="online">online AI</small>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="tool-row">
+          {colourIt}
+          <Tool icon={PencilIcon} label="Draw on it" disabled={busy || showStyle} onClick={finishPhoto} />
+        </div>
+        {saveRow}
+      </>;
+    }
+    return <>
+      {back}
+      <h2>Who drew it?</h2>
+      {drawn && !busy ? <>
+        {drawn.ai_strokes && <Picture aiStrokes={drawn.ai_strokes} rainbow={aiPen} name="The online AI"
+          note="can draw any idea" selected={pick === "ai"} onSelect={() => setPick("ai")} />}
+        {drawn.our_strokes && <Picture aiStrokes={drawn.our_strokes} rainbow={aiPen} name="Our model"
+          note={`our own AI's ${drawn.category}`} selected={pick === "ours"} onSelect={() => setPick("ours")} />}
+      </> : <><div className="picture blank busy" /><div className="picture blank busy" /></>}
+      <div className="tool-row">{colourIt}</div>
+      {saveRow}
+    </>;
+  }
+
+  const friend = { finish: <Hamster mood={mood} />, photo: <Rabbit out />, prompt: <Chick awake /> }[mode];
+  const bubbleProb = message.text ? message.prob : undefined;
+
   return (
-    <div className="studio" ref={studio}>
-      <div className="topbar">
-        <button type="button" className="logo" onClick={onHome}>Doodle Studio</button>
-        <Tabs mode={mode} onChange={onMode} />
-        <button type="button" className="about-link" onClick={() => about.current.showModal()}>About &amp; privacy</button>
-      </div>
-
-      <main id="studio-panel" className={`mode-${mode}`} role="tabpanel" aria-labelledby={`tab-${mode}`}>
-        <nav className="rail" aria-label="Tools">
-          {rail()}
-          {!colouring && <PenPalette pen={pen} onPick={setPen} />}
-          {borrowing && mode === "finish" && !colouring && (
-            <div className="borrow" id="borrow" role="group" aria-labelledby="borrow-title"
-              onKeyDown={(e) => e.key === "Escape" && setBorrowing(false)}>
-              <h2 id="borrow-title">Borrow a beginning</h2>
-              <ul>
-                {categories.map((category) => (
-                  <li key={category}>
-                    <button type="button" disabled={busy} onClick={() => pickStarter(category)}>
-                      <Doodle strokes={starters[category]} />{category}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </nav>
-
-        <section className="centre" aria-label="Paper">
-          <div className="head">
-            <h1>{colouring ? "Colour it in." : current.title}</h1>
-            {(mode !== "photo" || colouring) && <p>{colouring ? "Pick a colour, then tap inside a shape. The crayon is for small bits." : current.intro}</p>}
-            {mode === "photo" && !colouring && (
-              <ol className="steps">
-                {["Choose photo", "Doodle", "Style or colour"].map((label, i) => (
-                  <li key={label} className={step > i + 1 ? "done" : undefined} aria-current={step === i + 1 ? "step" : undefined}>
-                    <b aria-hidden="true">{step > i + 1 ? "\u2713" : i + 1}</b>{label}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-
-          <div className="paper">
-            <Hamster mood={mood} />
-            <p className="bubble" role="status" key={`${bubble}|${bubbleSmall}`}>
-              {bubble}{bubbleSmall && <small>{bubbleSmall}</small>}
+    <div className={`scene mode-${mode} meadow faded`} ref={studio}>
+      <main className="desk">
+        <section className="notebook" aria-label="Notebook">
+          <div className="friend">
+            {friend}
+            <p className="bubble" role="status" key={`${bubble}|${bubbleSmall}|${bubbleProb}`}>
+              {bubble}
+              {bubbleProb != null && <Stars prob={bubbleProb} />}
+              {bubbleSmall && <small>{bubbleSmall}</small>}
             </p>
-            <Rabbit out={Boolean(result) && !busy && mode === "finish"} />
-            <div className="mat" />
+          </div>
+          {mode === "photo" && !colouring && (
+            <ol className="stickers" aria-label="Steps">
+              {["Choose", "Doodle", "Style"].map((label, i) => (
+                <li key={label} className={step > i + 1 ? "done" : undefined} aria-current={step === i + 1 ? "step" : undefined}>
+                  <b aria-hidden="true">{step > i + 1 ? "\u2713" : i + 1}</b>{label}
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="page">
+            {/* the pet's head hides behind the page; its paws hold the top edge */}
+            <svg className="friend-paws" viewBox="0 0 92 16" aria-hidden="true">
+              {[26, 66].map((x) => (
+                <g key={x}><ellipse cx={x} cy="8" rx="9" ry="6.6" /><path d={`M${x - 2.4} 10v4M${x + 2.4} 10v4`} /></g>
+              ))}
+            </svg>
             <div className="sheet">
               <ColourLayer canvas={colours} lines={lines} active={colouring} tool={tool} crayon={crayon}
                 onBefore={() => { saveColourStep(); setMessage({ text: "" }); }}
                 onMiss={() => { history.current.pop(); setMessage({ text: "That's a line!", small: "tap inside a shape to fill it" }); }} />
-              <Pad lines={lines} strokes={paperStrokes} aiStrokes={paperAi} rainbow={pen} locked={busy}
+              <Pad lines={lines} strokes={paperStrokes} aiStrokes={paperAi} rainbow={aiPen} ink={ink} thick={thick} locked={busy}
                 label={mode === "finish"
-                  ? "Drawing paper. Draw with a mouse, finger or pen, or borrow a half doodle from the tools."
+                  ? "Drawing paper. Draw with a mouse, finger or pen, or pick Need an idea? in the tools."
                   : `Paper showing ${empty ? "nothing yet" : "the doodle"}.`}
                 onStart={() => { setDrawing(true); setResult(null); }}
                 onStroke={mode === "finish" && !colouring ? addStroke : null} />
@@ -612,120 +785,33 @@ function Studio({ categories, mode, onMode, onHome }) {
                   onDrop={(e) => { e.preventDefault(); setDragging(false); choosePhoto(e.dataTransfer.files[0]); }}>
                   <UploadIcon />
                   <strong>Drop a photo here</strong>
-                  <span>or</span>
-                  <span className="eraser main-action fake-button">Choose a photo</span>
-                  <small>JPG or PNG · a clear subject works best · it stays on this computer</small>
+                  <small>or press Choose a photo</small>
                   <input type="file" accept="image/*" disabled={busy} onChange={(e) => choosePhoto(e.target.files[0])} />
                 </label>
               )}
               {mode === "photo" && step === 2 && <img className="photo" src={photo.src} alt="Your chosen photo" />}
               {showStyle && <Compare key={styled.image} before={photo.src} after={styled.image} style={styled.style} />}
             </div>
-            <Paws />
-            <RabbitPaws out={Boolean(result) && !busy && mode === "finish"} />
-            {/* the hidden chooser behind "New photo" */}
-            <input ref={fileInput} type="file" accept="image/*" hidden
-              onChange={(e) => { choosePhoto(e.target.files[0]); e.target.value = ""; }} />
           </div>
-
-          {colouring ? (
-            <div className="dock">
-              <ul className="crayons" aria-label="Colours">
-                {CRAYONS.map(([name, hex]) => (
-                  <li key={name}>
-                    <button type="button" aria-label={name} aria-pressed={crayon === hex} style={{ "--crayon": hex }}
-                      onClick={() => { setCrayon(hex); if (tool === "eraser") setTool("fill"); }} />
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className="eraser" onClick={undoColour}>Undo</button>
-              <button type="button" className="eraser" onClick={savePicture}>Save</button>
-              <button type="button" className="eraser main-action" onClick={() => setColouring(false)}>Done</button>
-            </div>
-          ) : (
-            <div className="tools">{actions()}</div>
-          )}
+          {stamp && <p className="stamp" role="status">Ta-da! On the fridge!</p>}
+          {/* the hidden chooser behind "Choose a photo" and "New photo" */}
+          <input ref={fileInput} type="file" accept="image/*" hidden
+            onChange={(e) => { choosePhoto(e.target.files[0]); e.target.value = ""; }} />
         </section>
 
-        <section className="results" aria-labelledby="results-title" aria-busy={busy}>
-          {mode === "finish" && <>
-            <h2 id="results-title">Three endings</h2>
-            {[0, 1, 2].map((rank) => (result && !busy
-              ? <Picture key={`${result.seed}-${rank}`} strokes={strokes} aiStrokes={result.choices[rank].ai_strokes}
-                  rainbow={pen} name={result.choices[rank].category} note={sureness(result.choices[rank].prob)}
-                  selected={rank === selected} onSelect={() => setSelected(rank)} />
-              : <div key={rank} className={busy ? "picture blank busy" : "picture blank"} />))}
-            {result
-              ? <div className="tools">
-                  <button type="button" className="eraser" aria-disabled={busy} onClick={complete}>Try again</button>
-                  <button type="button" className="eraser" onClick={savePicture}>Save picture</button>
-                </div>
-              : <p className="note">Your endings appear here.</p>}
-          </>}
-
-          {mode === "photo" && <>
-            <h2 id="results-title">{step === 3 ? "Make it yours" : "Art styles"}</h2>
-            {step < 3 ? <>
-              <div className="picture blank" /><div className="picture blank" />
-              <p className="note">Styles open at step 3.</p>
-            </> : <>
-              <ul className="styles">
-                <li>
-                  <button type="button" aria-pressed={!styled} onClick={() => artStyle(null)}>
-                    <Doodle aiStrokes={photoLines} rainbow={pen} className="doodle thumb" />Doodle
-                  </button>
-                </li>
-                {STYLES.map((style) => (
-                  <li key={style}>
-                    <button type="button" className={style === "anime" ? "anime" : undefined} aria-pressed={styled?.style === style}
-                      aria-disabled={busy} onClick={() => artStyle(style)}>
-                      {previews[style] || style === "anime"
-                        ? <img className="thumb" src={previews[style] ?? photo.src} alt="" />
-                        : <span className="thumb loading" />}
-                      {capital(style)}
-                      {style === "anime" && <small className="online">online AI</small>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="note">Anime is painted by Google&rsquo;s online AI, so for anime your photo is sent to Google.</p>
-            </>}
-          </>}
-
-          {mode === "prompt" && <>
-            <h2 id="results-title">Who drew it</h2>
-            {drawn && !busy ? <>
-              {drawn.ai_strokes && <Picture aiStrokes={drawn.ai_strokes} rainbow={pen} name="Gemini AI"
-                note="any idea you type" selected={pick === "ai"} onSelect={() => setPick("ai")} />}
-              {drawn.our_strokes && <Picture aiStrokes={drawn.our_strokes} rainbow={pen} name="Our model"
-                note={`our LSTM's ${drawn.category}`} selected={pick === "ours"} onSelect={() => setPick("ours")} />}
-              <div className="tools">
-                <button type="button" className="eraser" onClick={savePicture}>Save picture</button>
-                <button type="button" className="eraser colour-it" onClick={() => { setColouring(true); setMessage({ text: "" }); }}>Colour it in</button>
-              </div>
-            </> : busy ? <>
-              <div className="picture blank busy" /><div className="picture blank busy" />
-            </> : <p className="note">The AI&rsquo;s picture appears here. Type an idea under the paper, or try one of these:</p>}
-            <ul className="chips" aria-label="Ideas to try">
-              {IDEAS.map((text) => (
-                <li key={text}><button type="button" disabled={busy} onClick={() => drawIdea(text)}>{text}</button></li>
-              ))}
-            </ul>
-          </>}
+        <section className="panel" data-flipped={flipped || undefined} aria-busy={busy}>
+          <div className="face front" inert={flipped}>{tools()}</div>
+          <div className="face back" inert={!flipped}>{hasResults && results()}</div>
         </section>
       </main>
 
-      <dialog className="about" ref={about} aria-labelledby="about-title">
-        <h2 id="about-title">About Doodle Studio</h2>
-        <p className="key"><span className="you">your lines</span><span className={pen === true ? "ai rainbow" : "ai"} style={pen === true ? undefined : { "--pen": pen }}>AI lines</span></p>
-        <p>The percentage is how sure the AI is about what you are drawing. It only knows nine things, so it can be
-          confidently wrong about anything else.</p>
-        <p>Drawings, photo doodles, colouring and most art styles are made on this computer and are not saved. Ideas
-          you type and photos you turn into anime are sent to Google&rsquo;s Gemini AI to make the picture; this app
-          does not keep them.</p>
-        <p>Trained on Quick, Draw! by Google, CC BY 4.0. The beginnings come from its test drawings, which the AI did
-          not see during training.</p>
-        <form method="dialog"><button className="eraser main-action">Close</button></form>
+      <dialog className="about" ref={animeCheck} aria-labelledby="anime-title">
+        <h2 id="anime-title">Ask a grown-up first</h2>
+        <p>Anime is painted by an online AI, so your photo will be sent to Google to make it.</p>
+        <form method="dialog" className="row">
+          <button className="eraser" value="no">Not now</button>
+          <button className="eraser main-action" value="go" onClick={() => artStyle("anime", true)}>We asked, go!</button>
+        </form>
       </dialog>
     </div>
   );
@@ -733,36 +819,53 @@ function Studio({ categories, mode, onMode, onHome }) {
 
 // ---------------------------------------------------------------------- page
 
+function TopBar({ home, onHome, muted, onMute }) {
+  return (
+    <div className="topbar">
+      {home ? <button type="button" className="round" aria-label="Home" title="Home" onClick={onHome}><HomeIcon /></button>
+        : <span className="logo">Doodle Studio</span>}
+      <button type="button" className="round" aria-label="Sound" aria-pressed={!muted} title={muted ? "Sound is off" : "Sound is on"}
+        onClick={onMute}>{muted ? <MuteIcon /> : <SoundIcon />}</button>
+    </div>
+  );
+}
+
 export default function App({ categories }) {
-  const [mode, setMode] = useState(modeFromAddress);   // null = the start page
+  const [scene, setScene] = useState(sceneFromAddress);
+  const [muted, setMute] = useState(isMuted);
 
   useEffect(() => {
-    const back = () => setMode(modeFromAddress());
+    const back = () => setScene(sceneFromAddress());
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
 
   useEffect(() => {
-    document.title = mode ? `${MODES.find((m) => m.id === mode).label} · Doodle Studio` : "Doodle Studio";
-  }, [mode]);
+    const mode = MODES.find((m) => m.id === scene);
+    document.title = mode ? `${mode.label} · Doodle Studio` : "Doodle Studio";
+  }, [scene]);
 
-  function open(next) {
-    history.pushState(null, "", `studio?mode=${next}`);
+  useEffect(() => {                  // a soft tap for every button (the cards and Start have their own pop)
+    const tap = (event) => event.target.closest?.("button:not(.card, .start-button)") && play("tap");
+    addEventListener("pointerdown", tap);
+    return () => removeEventListener("pointerdown", tap);
+  }, []);
+
+  function go(next, replace = false) {
+    const address = next === "start" ? "./" : next === "hub" ? "studio" : `studio?mode=${next}`;
+    history[replace ? "replaceState" : "pushState"](null, "", address);
     scrollTo(0, 0);
-    setMode(next);
+    setScene(next);
   }
 
-  function changeMode(next) {
-    history.replaceState(null, "", `studio?mode=${next}`);
-    setMode(next);
+  function toggleMute() {
+    setMuted(!muted);
+    setMute(!muted);
   }
 
-  function home() {
-    history.pushState(null, "", "./");
-    setMode(null);
-  }
-
-  return mode
-    ? <Studio categories={categories} mode={mode} onMode={changeMode} onHome={home} />
-    : <Start onStart={open} />;
+  if (scene === "start") return <Start onStart={() => go("hub")} />;
+  return <>
+    <TopBar home={scene !== "hub"} onHome={() => go("hub")} muted={muted} onMute={toggleMute} />
+    {scene === "hub" ? <Hub onOpen={go} /> : <Studio categories={categories} mode={scene} onMode={(m) => go(m, true)} />}
+  </>;
 }

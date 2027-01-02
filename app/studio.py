@@ -186,6 +186,19 @@ def clean_ai_strokes(raw):
     return strokes
 
 
+# Kids use the prompt box, so clearly unsafe ideas never reach Gemini. A word is caught when it starts or
+# ends with a stem ("shotgun", "killer"); stems that start common words ("war", "hell", "die") are left out.
+UNSAFE_WORDS = frozenset("""gun kill blood knife bomb murder weapon shoot corpse suicide drug cocaine heroin
+    beer vodka alcohol cigarette sex naked nude porn boob penis vagina fuck shit bitch nazi terrorist""".split())
+SAFE_WORDS = frozenset({"begun"})
+
+
+def is_unsafe(prompt):
+    words = re.findall(r"[a-z]+", prompt.lower())
+    return any(w not in SAFE_WORDS and any(w.startswith(s) or w.endswith(s) for s in UNSAFE_WORDS)
+               for w in words)
+
+
 def read_prompt(data):
     prompt = data.get("prompt") if isinstance(data, dict) else None
     if not isinstance(prompt, str) or not prompt.strip():
@@ -193,6 +206,8 @@ def read_prompt(data):
     prompt = " ".join(prompt.split())
     if len(prompt) > 200:
         raise StudioError("That is a long idea. Keep it under 200 letters.")
+    if is_unsafe(prompt):
+        raise StudioError("Let's draw something friendly instead!")
     return prompt
 
 

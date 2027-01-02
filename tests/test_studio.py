@@ -94,6 +94,15 @@ def test_prompt_checks(client):
     assert client.post("/api/prompt", json={}).status_code == 400
 
 
+def test_prompt_blocks_unsafe_words(client):
+    response = client.post("/api/prompt", json={"prompt": "a big gun"})     # no_real_ai fails if Gemini is called
+    assert response.status_code == 400 and "friendly" in response.get_json()["error"]
+    for bad in ["a shotgun house", "Kill the cat", "a BLOODY fish"]:
+        with pytest.raises(studio.StudioError):
+            studio.read_prompt({"prompt": bad})
+    assert studio.read_prompt({"prompt": "a skilled cat"}) == "a skilled cat"
+
+
 def test_prompt_without_key_still_uses_our_model(client):
     body = client.post("/api/prompt", json={"prompt": "a happy cat", "seed": 42}).get_json()
     assert body["category"] == "cat" and body["our_strokes"]

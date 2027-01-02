@@ -42,3 +42,18 @@ export const CrayonIcon = () => (
 export const EraserIcon = () => (
   <Icon><path d="M7 20h11M4 15l9-9 6 6-7 7H8z" /></Icon>
 );
+export const HomeIcon = () => (
+  <Icon><path d="M3.5 11.5L12 4l8.5 7.5" /><path d="M6 10v9.5h4.5V15h3v4.5H18V10" /></Icon>
+);
+export const SoundIcon = () => (
+  <Icon><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></Icon>
+);
+export const MuteIcon = () => (
+  <Icon><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></Icon>
+);
+export const DownloadIcon = () => (
+  <Icon><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /><path d="M4 16v1.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V16" /></Icon>
+);
+export const StarIcon = () => (
+  <Icon><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" /></Icon>
+);

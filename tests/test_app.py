@@ -39,7 +39,7 @@ def check_choices(body):
 def test_home_page(client):
     page = client.get("/").text
     assert "dist/app.js" in page and all(category in page for category in CATEGORIES)
-    assert b"Complete my doodle" in client.get("/static/dist/app.js").data
+    assert b"Finish it!" in client.get("/static/dist/app.js").data
     assert client.get("/static/dist/app.css").status_code == 200
 
 
