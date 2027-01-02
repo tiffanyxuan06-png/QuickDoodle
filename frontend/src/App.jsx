@@ -15,11 +15,13 @@ import { addToFridge, isMuted, play, setMuted, stars } from "./kit";
 import Start from "./Start";
 import starters from "./starters.json";
 import {
-  MARKER, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
+  MARKER, OWN_MODEL_ONLY, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
 } from "./strokes";
 
 const NO_LINES = [];
 const OFFLINE = "The app is not answering. Check that it is still running, then try again.";
+const TOO_LARGE = "This is too large. Try a smaller photo, or clear the page and draw something simpler.";
+const PHOTO_PRIVACY = "Your photo is sent to our server as soon as you choose it, to make the picture. We do not save it.";
 const MODES = [
   { id: "finish", label: "Finish my half" },
   { id: "photo", label: "Photo to doodle" },
@@ -43,6 +45,8 @@ const IDEA_CARDS = [
 ];
 const capital = (text) => (text.startsWith("ai ") ? "AI" + text.slice(2) : text[0].toUpperCase() + text.slice(1));
 const aOrAn = (word) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
+// Online there is no Gemini, so the cards are the nine things our own model knows.
+const OWN_CARDS = Object.entries(burst).map(([name, strokes]) => ({ prompt: aOrAn(name), label: capital(name), strokes }));
 
 // "/" is the start page, "/studio" the meadow hub and "/studio?mode=…" one of the three notebooks.
 function sceneFromAddress() {
@@ -54,6 +58,7 @@ function sceneFromAddress() {
 async function ask(url, options) {
   try {
     const response = await fetch(url, options);
+    if (response.status === 413) return { error: TOO_LARGE };      // the web host may refuse it before our server sees it
     const body = await response.json();
     return response.ok ? { body } : { error: body.error };
   } catch {
@@ -414,7 +419,7 @@ function Studio({ categories, mode, onMode }) {
       : ["Lovely!", "Stop about halfway, then press Finish it!"],
     photo: [["Show me a photo!", "I'll turn it into a doodle"], ["Nice photo!", "Slide for more or fewer lines"],
       ["Here's your doodle!", "Pick a style or colour it in"]][step - 1],
-    prompt: ["Tell me what to draw!", "Tap a picture card or type your own idea"],
+    prompt: ["Tell me what to draw!", OWN_MODEL_ONLY ? "Tap a card or type one of my 9 things" : "Tap a picture card or type your own idea"],
   };
   const hasResults = { finish: Boolean(result) || busy, photo: step === 3, prompt: Boolean(drawn) || busy }[mode];
   const flipped = hasResults && !toolsOpen && !colouring;
@@ -582,7 +587,7 @@ function Studio({ categories, mode, onMode }) {
   // ---- type an idea
   async function drawIdea(text = idea) {
     if (busy) return;
-    if (!text.trim()) return oops("Type what you would like to see first, for example: a cat wearing a hat.");
+    if (!text.trim()) return oops(`Type what you would like to see first, for example: a cat${OWN_MODEL_ONLY ? "" : " wearing a hat"}.`);
     setIdea(text);
     setBusy(true);
     setMessage({ text: "Sketching your idea…" });
@@ -596,6 +601,7 @@ function Studio({ categories, mode, onMode }) {
     setDrawn(body);
     play("tada");
     setPick(body.ai_strokes ? "ai" : "ours");
+    if (OWN_MODEL_ONLY) return setMessage({ text: `Ta-da! ${capital(aOrAn(body.category))}!`, small: "Drawn by our own AI" });
     setMessage(body.ai_problem
       ? { text: "Our model drew this one", small: body.ai_problem, kind: "unsure" }
       : { text: body.our_strokes ? "Two artists, one idea!" : "Ta-da!", small: body.our_strokes ? "tap a picture to see it big" : "" });
@@ -671,7 +677,7 @@ function Studio({ categories, mode, onMode }) {
       if (step === 1) {
         return <>
           <h2>Step 1: pick a photo</h2>
-          <p className="note">A clear photo of one thing works best. It stays on this computer.</p>
+          <p className="note">A clear photo of one thing works best. {PHOTO_PRIVACY}</p>
           <button type="button" className="eraser main-action big" disabled={busy} onClick={() => fileInput.current.click()}>
             <UploadIcon />Choose a photo
           </button>
@@ -705,12 +711,12 @@ function Studio({ categories, mode, onMode }) {
     return <>
       <h2>What should I draw?</h2>
       <ul className="idea-cards">
-        {IDEA_CARDS.map(({ prompt, label, strokes: lines }) => (
+        {(OWN_MODEL_ONLY ? OWN_CARDS : IDEA_CARDS).map(({ prompt, label, strokes: lines }) => (
           <li key={label}>
             <button type="button" className="idea-card" disabled={busy} onClick={() => drawIdea(prompt)}>
               <Doodle aiStrokes={lines} rainbow={aiPen} />
               <span>{label}</span>
-              {categories.some((c) => prompt.includes(c)) && <small className="offline">works offline</small>}
+              {!OWN_MODEL_ONLY && categories.some((c) => prompt.includes(c)) && <small className="offline">works offline</small>}
             </button>
           </li>
         ))}
@@ -718,7 +724,7 @@ function Studio({ categories, mode, onMode }) {
       <form className="idea" onSubmit={(e) => { e.preventDefault(); drawIdea(); }}>
         <label className="idea-field">
           <span>Type my own</span>
-          <input type="text" maxLength="200" value={idea} placeholder="a dog on a skateboard"
+          <input type="text" maxLength="200" value={idea} placeholder={OWN_MODEL_ONLY ? "a cat" : "a dog on a skateboard"}
             onChange={(e) => setIdea(e.target.value)} />
         </label>
         <button type="submit" className="eraser main-action" aria-disabled={busy}>Draw it!</button>
@@ -848,6 +854,7 @@ function Studio({ categories, mode, onMode }) {
                   <UploadIcon />
                   <strong>Drop a photo here</strong>
                   <small>or press Choose a photo</small>
+                  <small>{PHOTO_PRIVACY}</small>
                   <input type="file" accept="image/*" disabled={busy} onChange={(e) => choosePhoto(e.target.files[0])} />
                 </label>
               )}
@@ -872,11 +879,11 @@ function Studio({ categories, mode, onMode }) {
 
 // ---------------------------------------------------------------------- page
 
-function TopBar({ home, onHome, muted, onMute }) {
+function TopBar({ home, onHome, onStart, muted, onMute }) {
   return (
     <div className="topbar">
       {home ? <button type="button" className="round" aria-label="Home" title="Home" onClick={onHome}><HomeIcon /></button>
-        : <span className="logo">Doodle Studio</span>}
+        : <button type="button" className="logo" aria-label="Back to start page" onClick={onStart}>Doodle Studio</button>}
       <button type="button" className="round" aria-label="Sound" aria-pressed={!muted} title={muted ? "Sound is off" : "Sound is on"}
         onClick={onMute}>{muted ? <MuteIcon /> : <SoundIcon />}</button>
     </div>
@@ -918,7 +925,7 @@ export default function App({ categories }) {
 
   if (scene === "start") return <Start onStart={() => go("hub")} />;
   return <>
-    <TopBar home={scene !== "hub"} onHome={() => go("hub")} muted={muted} onMute={toggleMute} />
+    <TopBar home={scene !== "hub"} onHome={() => go("hub")} onStart={() => go("start")} muted={muted} onMute={toggleMute} />
     {scene === "hub" ? <Hub onOpen={go} /> : <Studio categories={categories} mode={scene} onMode={(m) => go(m, true)} />}
   </>;
 }

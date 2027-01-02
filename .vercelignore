@@ -1,0 +1,6 @@
+# Upload only what Dockerfile.vercel needs. Everything else stays on the laptop, above all .env
+/*
+!/Dockerfile.vercel
+!/app
+!/src
+!/weights

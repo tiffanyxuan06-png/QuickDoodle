@@ -1,0 +1,10 @@
+FROM python:3.13-slim
+WORKDIR /app
+RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir numpy==2.5.5 pillow==13.0.0 flask==3.1.3 requests==2.34.2 gunicorn==27.0.1
+COPY app app
+COPY src src
+COPY weights weights
+# 0 = full Type an idea, key only from Vercel's GEMINI_API_KEY setting. 1 = our own model only, never Gemini
+ENV OWN_MODEL_ONLY=0
+CMD ["sh", "-c", "exec gunicorn -b 0.0.0.0:${PORT:-80} -w 1 --threads 4 -t 120 'app.app:create_app()'"]

@@ -3,11 +3,13 @@
 Run from the project folder:  python -m app.app
 Then open http://127.0.0.1:5000
 """
+import io
 import json
 import math
+import os
 
 import torch
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Request, jsonify, render_template, request
 
 from src.classifier import load_classifier
 from src.config import CANVAS_SIZE, CATEGORIES, WEIGHTS_DIR
@@ -16,7 +18,7 @@ from src.preprocess import count_points, line_length, simplify_strokes
 from src.render import render
 from src.sample import MAX_NEW_POINTS, complete_many
 
-from .studio import (NeedsAI, StudioError, find_category, load_env, photo_to_strokes, prompt_to_strokes,
+from .studio import (NICKNAMES, NeedsAI, StudioError, find_category, load_env, photo_to_strokes, prompt_to_strokes,
                      read_photo, read_prompt, restyle)
 
 CHOICES = 3
@@ -119,15 +121,24 @@ def read_seed(data):
     return seed
 
 
+class MemoryRequest(Request):
+    """Keeps uploads in memory: Flask would put photos over 500 KB in a temporary file."""
+
+    def _get_file_stream(self, *args, **kwargs):
+        return io.BytesIO()
+
+
 def create_app(completer=None):
     app = Flask(__name__)
+    app.request_class = MemoryRequest
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024     # photos are shrunk in the browser first
     load_env()
+    own_model_only = os.environ.get("OWN_MODEL_ONLY") == "1"      # the online version never uses Gemini
     completer = completer or DoodleCompleter()
 
     @app.get("/")
     def home():
-        return render_template("index.html", categories=CATEGORIES)
+        return render_template("index.html", categories=CATEGORIES, own_model_only=own_model_only)
 
     @app.get("/studio")
     def studio():
@@ -146,12 +157,18 @@ def create_app(completer=None):
     def prompt_doodle():
         data = request.get_json(silent=True)
         prompt = read_prompt(data)
-        label = find_category(prompt)
+        label = find_category(prompt, NICKNAMES if own_model_only else {})
+        if own_model_only and label is None:
+            raise StudioError(f"I can only draw 9 things here: {', '.join(CATEGORIES[:-1])} and {CATEGORIES[-1]}. Pick one!")
         seed, ours = read_seed(data), None
         for attempt in range(3 if label is not None else 0):      # now and then every try is a scribble
             ours = completer.draw(label, (seed + attempt * 7919) % 2 ** 32)
             if ours is not None:
                 break
+        if own_model_only:
+            if ours is None:
+                raise NeedsAI("That one didn't work. Please try again!")
+            return jsonify(prompt=prompt, ai_strokes=None, ai_problem=None, category=CATEGORIES[label], our_strokes=ours)
         try:
             ai_strokes, ai_problem = prompt_to_strokes(prompt), None
         except NeedsAI as problem:

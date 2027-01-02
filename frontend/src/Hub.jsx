@@ -8,7 +8,7 @@ import { Chick, Hamster, Rabbit } from "./Friends";
 import { IdeaIcon, PencilIcon, PhotoIcon } from "./Icons";
 import { loadFridge, play, removeFromFridge } from "./kit";
 import starters from "./starters.json";
-import { reducedMotion } from "./strokes";
+import { OWN_MODEL_ONLY, reducedMotion } from "./strokes";
 
 const CARDS = [
   { mode: "finish", label: "Finish my half", say: "I finish your drawings!", icon: PencilIcon, friend: <Hamster mood="hello" />, strokes: starters.cat },
@@ -115,12 +115,17 @@ export default function Hub({ onOpen }) {
         <p><b>How the AI works.</b> Finish my half uses our own LSTM, trained on Google&rsquo;s Quick, Draw! doodles
           of nine things (apple, cat, dog, fish, flower, house, butterfly, car, tree). A CNN classifier makes the live
           guess; the stars show how sure it is (1 star under 50%, 2 stars under 80%, 3 stars above). Photo to doodle
-          traces the photo&rsquo;s edges on this computer (XDoG), or with a ready-made network, Informative Drawings by
-          Chan et al. (MIT licence), for AI lines and AI sketch. Typed ideas use Google&rsquo;s Gemini online AI.</p>
-        <p><b>Privacy.</b> Drawings, photos, photo doodles, colouring and art styles are made on this computer; photos
-          never leave it. The fridge keeps the last 12 saved drawings in this browser only. Ideas you type are sent to
-          Google&rsquo;s Gemini to make the picture; this app does not keep them. Unsafe words are blocked before
-          anything is sent.</p>
+          traces the photo&rsquo;s edges (XDoG), or with a ready-made network, Informative Drawings by
+          Chan et al. (MIT licence), for AI lines and AI sketch.{OWN_MODEL_ONLY
+            ? <> Type an idea also uses our own LSTM. It draws only those nine things, without extra details such as hats or colours.</>
+            : <> Typed ideas use Google&rsquo;s Gemini online AI.</>}</p>
+        <p><b>Privacy.</b> Drawings and photos are sent to our server to make the pictures. We do not save them there.
+          {OWN_MODEL_ONLY && <> Ideas you type are also sent to our server, and we do not save them.</>}{" "}
+          Colouring in happens in your browser. If you press Save to my fridge, the picture is kept only in this
+          browser, on this device: the last 12, until you remove them. Anyone who uses this browser can see them.
+          {!OWN_MODEL_ONLY && <> On the laptop version, our server is this computer. On the website, it is Vercel. Ideas you type are sent to
+            Google&rsquo;s Gemini to make the picture; this app does not keep them. Some unsafe words are blocked before
+            anything is sent.</>}</p>
         <p>Trained on Quick, Draw! by Google, CC BY 4.0. The half-drawing ideas come from its test drawings, which the
           AI did not see during training.</p>
         <form method="dialog"><button className="eraser main-action">Close</button></form>

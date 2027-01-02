@@ -66,7 +66,11 @@ export default function Start({ onStart }) {
       return;
     }
     const reach = Math.min(innerWidth, innerHeight) * 0.36;
+<<<<<<< HEAD
     const box = button.getBoundingClientRect();
+=======
+    const { top, height } = button.getBoundingClientRect(), middle = top + height / 2;
+>>>>>>> 86761a38ad01cc510490c1f787338fffba0c5a3f
     const bits = gsap.utils.toArray(".burst svg");
     const tl = gsap.timeline({ onComplete: () => reveal(button.getBoundingClientRect()) });
     timeline.current = tl;
@@ -75,8 +79,12 @@ export default function Start({ onStart }) {
       .to(button, { scale: 1, boxShadow: IDLE, duration: 0.45, ease: "back.out(2.2)" })
       .to(".start .rabbit", { y: -16, duration: 0.18, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05)
       .to(".start-copy", { autoAlpha: 0, y: -12, duration: 0.3, ease: "power2.in" }, 0.15)
+<<<<<<< HEAD
       // with the words gone the button would sit low, so it glides to the middle of the window
       .to(".launch", { y: innerHeight / 2 - (box.top + box.height / 2), duration: 0.5, ease: "power2.inOut" }, 0.15);
+=======
+      .to(".launch", { y: innerHeight * 0.48 - middle, duration: 0.5, ease: "power2.inOut" }, 0.3);
+>>>>>>> 86761a38ad01cc510490c1f787338fffba0c5a3f
     bits.forEach((bit, i) => {
       const angle = (i / bits.length) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.16 : -0.08);
       const far = reach * (i % 2 ? 0.8 : 1);
