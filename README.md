@@ -108,7 +108,7 @@ npm run build
 
 Restart the app afterwards. Do not put `frontend/node_modules` in the submission ZIP.
 
-`frontend/src/starters.json` holds nine half doodles from the test split, chosen by hand. They are only inputs:
+`frontend/src/data/starters.json` holds nine half doodles from the test split, chosen by hand. They are only inputs:
 the trained models finish them live, like any other drawing.
 
 ## API

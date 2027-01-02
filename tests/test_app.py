@@ -49,7 +49,7 @@ def test_home_page(client):
 
 
 def test_every_starter_doodle_is_recognised(client):
-    starters = json.loads((ROOT / "frontend" / "src" / "starters.json").read_text())
+    starters = json.loads((ROOT / "frontend" / "src" / "data" / "starters.json").read_text())
     assert list(starters) == CATEGORIES
     for category, strokes in starters.items():
         assert post(client, strokes).get_json()["choices"][0]["category"] == category

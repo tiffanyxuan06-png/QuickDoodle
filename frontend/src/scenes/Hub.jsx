@@ -2,13 +2,13 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useRef, useState } from "react";
 
-import burst from "./burst.json";
-import Doodle from "./Doodle";
-import { Chick, Hamster, Rabbit } from "./Friends";
-import { IdeaIcon, PencilIcon, PhotoIcon } from "./Icons";
-import { loadFridge, play, removeFromFridge } from "./kit";
-import starters from "./starters.json";
-import { OWN_MODEL_ONLY, reducedMotion } from "./strokes";
+import burst from "../data/burst.json";
+import Doodle from "../components/Doodle";
+import { Chick, Hamster, Rabbit } from "../components/Friends";
+import { IdeaIcon, PencilIcon, PhotoIcon } from "../components/Icons";
+import { loadFridge, play, removeFromFridge } from "../lib/kit";
+import starters from "../data/starters.json";
+import { OWN_MODEL_ONLY, reducedMotion } from "../lib/strokes";
 
 const CARDS = [
   { mode: "finish", label: "Finish my half", say: "I finish your drawings!", icon: PencilIcon, friend: <Hamster mood="hello" />, strokes: starters.cat },

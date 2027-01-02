@@ -1,4 +1,4 @@
-// Run with: node --test frontend/src/kit.test.js
+// Run with: node --test frontend/src/lib/kit.test.js
 import assert from "node:assert/strict";
 import test from "node:test";
 

@@ -3,7 +3,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useRef } from "react";
 
-import { reducedMotion } from "./strokes";
+import { reducedMotion } from "../lib/strokes";
 
 const SMILE = "M50.6 47.1C50.6 54.5 60.5 54.5 60.8 47.7C61.1 54.5 71.1 54.5 71.1 47.1";
 const MOUTHS = {

@@ -17,7 +17,7 @@
         "value": "*",
         "files": [
           "docs/mockup/studio-mockup.html",
-          "frontend/src/studio.css"
+          "frontend/src/styles/studio.css"
         ],
         "createdAt": "2026-12-31T06:48:29.974Z",
         "reason": "false positive: the mockup has no one-sided border; buttons use a bottom inset shadow (house 'eraser' style)"

@@ -1,4 +1,4 @@
-import { INK, aiColour, viewFor } from "./strokes";
+import { INK, aiColour, viewFor } from "../lib/strokes";
 
 const NO_LINES = [];
 

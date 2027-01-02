@@ -2,21 +2,21 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 
-import { CRAYONS, MORE_CRAYONS, fill } from "./colouring";
-import Doodle from "./Doodle";
-import burst from "./burst.json";
-import { Chick, Hamster, Rabbit } from "./Friends";
-import Hub from "./Hub";
+import { CRAYONS, MORE_CRAYONS, fill } from "./lib/colouring";
+import Doodle from "./components/Doodle";
+import burst from "./data/burst.json";
+import { Chick, Hamster, Rabbit } from "./components/Friends";
+import Hub from "./scenes/Hub";
 import {
   BorrowIcon, ClearIcon, CrayonIcon, DownloadIcon, EraserIcon, FillIcon, HomeIcon, MuteIcon, PaletteIcon, PencilIcon,
   SoundIcon, StarIcon, UndoIcon, UploadIcon,
-} from "./Icons";
-import { addToFridge, isMuted, play, setMuted, stars } from "./kit";
-import Start from "./Start";
-import starters from "./starters.json";
+} from "./components/Icons";
+import { addToFridge, isMuted, play, setMuted, stars } from "./lib/kit";
+import Start from "./scenes/Start";
+import starters from "./data/starters.json";
 import {
   MARKER, OWN_MODEL_ONLY, SIZE, countPoints, downloadPng, downloadUrl, drawDoodle, inkFor, pictureCanvas, reducedMotion,
-} from "./strokes";
+} from "./lib/strokes";
 
 const NO_LINES = [];
 const OFFLINE = "The app is not answering. Check that it is still running, then try again.";
